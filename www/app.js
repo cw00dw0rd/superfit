@@ -184,12 +184,12 @@ function myStudios() {
 // Studios shown on the dashboard; [] = all.
 const shownStudios = () => (S.prefs.allStudios ? [] : myStudios());
 
-function filteredClasses() {
+function filteredClasses(anyDay = false) {
   const p = S.prefs, q = (p.q || '').trim().toUpperCase(), studios = shownStudios();
   return schedule.classes.filter(c =>
     (!studios.length || studios.includes(c.studio)) &&
     (!p.plans.length || p.plans.includes(c.plan)) &&
-    (!p.days.length || p.days.includes(c.day)) &&
+    (anyDay || !p.days.length || p.days.includes(c.day)) &&
     (!p.tods.length || p.tods.some(t => TOD[t] && c.start >= TOD[t][0] && c.start < TOD[t][1])) &&
     (!q || fullName(c).toUpperCase().includes(q) || brandLabel(c.brand).toUpperCase().includes(q) || (classInfo(c)?.title || '').toUpperCase().includes(q)));
 }
@@ -279,22 +279,37 @@ function renderSearch() {
       ${(all ? schedule.studios : [...mine.map(studioById), ...schedule.studios.filter(s => !mine.includes(s.id))])
         .map(s => `<button class="chip ${!all && mine.includes(s.id) ? 'on' : ''}" data-act="studio" data-id="${h(s.id)}">${h(s.name)}</button>`).join('')}
     </div>
-    <div class="segrow" role="group" aria-label="Days">${DAY_SHORT.map((d, i) => seg('toggle-day', i + 1, p.days.includes(i + 1), d)).join('')}</div>
+    <div class="segrow ${pastDate ? 'dim' : ''}" role="group" aria-label="Days">${DAY_SHORT.map((d, i) => seg('toggle-day', i + 1, p.days.includes(i + 1), d)).join('')}</div>
     <div class="segrow" role="group" aria-label="Time and plan">${Object.keys(TOD).map(t => seg('toggle-tod', t, p.tods.includes(t), TOD_LABEL[t])).join('')}<span class="sep"></span>${seg('toggle-plan', 'kurs', p.plans.includes('kurs'), 'Kurs')}${seg('toggle-plan', 'team', p.plans.includes('team'), 'Team')}</div>
+    <div class="pastrow"><label for="past-date">📅 Past class</label><input id="past-date" type="date" min="${pastMin()}" max="${todayYmd()}" value="${pastDate || ''}">
+      ${pastDate ? `<button class="btn sm plain" data-act="past-clear">✕ Upcoming</button>` : ''}</div>
     <div id="results"></div>`;
   renderResults();
 }
 
 const expandedDays = new Set();
 const DAY_CAP = 6;
+// A past day on the Classes screen (last 14 days), to log a class you went to. Not stored.
+let pastDate = null;
+const pastMin = () => { const d = new Date(); d.setDate(d.getDate() - 14); return ymd(d); };
 
 function renderResults() {
   if (!schedule.classes.length) {
     $('#results').innerHTML = `<div class="empty">No schedule data yet.<br><br><button class="btn" data-act="goto-settings">Check for updates</button></div>`;
     return;
   }
-  const list = filteredClasses(), now = nowHm(), base = new Date();
+  const now = nowHm(), base = new Date();
   const multi = shownStudios().length !== 1;
+  if (pastDate) {
+    const day = isoDay(parseYmd(pastDate)), logged = new Set(S.log.filter(l => l.date === pastDate).map(l => l.classId));
+    const rows = filteredClasses(true).filter(c => c.day === day && (pastDate < todayYmd() || c.start <= now)).sort((a, b) => a.start.localeCompare(b.start));
+    $('#results').innerHTML = rows.length ? `<div class="daygrid"><section class="daycard wide">
+      <div class="dayhead"><b>${fmtDate(pastDate)}</b><span class="muted small">${rows.length} · tap a class to log it</span></div>
+      ${rows.map(c => classRow(c, pastDate, multi, logged.has(c.id) ? ' ✓' : '')).join('')}</section></div>`
+      : `<div class="empty">No classes match these filters on that day.</div>`;
+    return;
+  }
+  const list = filteredClasses();
   const planned = new Set(S.agenda.filter(a => a.status === 'planned').map(a => `${a.classId}|${a.date}`));
   const cards = [];
   for (let i = 0; i < 7; i++) {
@@ -307,16 +322,16 @@ function renderResults() {
     const canExpand = rows.length > DAY_CAP;
     cards.push(`<section class="daycard ${open ? 'wide' : ''}" data-day="${date}">
       <button class="dayhead" ${canExpand ? `data-act="expand-day" data-id="${date}" aria-expanded="${open}"` : ''}><b>${label}</b><span class="muted small">${d.getDate()}.${d.getMonth() + 1}. · ${rows.length}${canExpand ? (open ? ' ▴' : ' ▾') : ''}</span></button>
-      ${shown.map(c => classRow(c, date, multi, planned.has(`${c.id}|${date}`))).join('')}
+      ${shown.map(c => classRow(c, date, multi, planned.has(`${c.id}|${date}`) ? ' 📌' : '')).join('')}
       ${canExpand ? `<button class="more" data-act="expand-day" data-id="${date}">${open ? 'Show less ▴' : `+${rows.length - shown.length} more ▾`}</button>` : ''}
     </section>`);
   }
   $('#results').innerHTML = cards.length ? `<div class="daygrid">${cards.join('')}</div>` : `<div class="empty">No classes match these filters.</div>`;
 }
 
-function classRow(c, date, multi, isPlanned) {
+function classRow(c, date, multi, mark = '') {
   return `<button class="crow ${c.plan}" data-act="open-class" data-id="${h(c.id)}" data-date="${date}" title="${h(fullName(c))} · ${c.start}–${c.end} · ${PLAN_LABEL[c.plan]}">
-    <span class="t">${c.start}</span><span class="n">${h(fullName(c))}${isPlanned ? ' 📌' : ''}</span>
+    <span class="t">${c.start}</span><span class="n">${h(fullName(c))}${mark}</span>
     ${multi ? `<span class="s">${h(studioById(c.studio).name)}</span>` : ''}
   </button>`;
 }
@@ -327,10 +342,12 @@ function openClass(id, prefDate) {
   const st = studioById(c.studio), ci = classInfo(c);
   const dates = nextDates(c.day, c.start);
   const dots = n => '●'.repeat(n) + '○'.repeat(5 - n);
+  const past = prefDate && (prefDate < todayYmd() || (prefDate === todayYmd() && c.start <= nowHm()));
+  const logged = past && S.log.some(l => l.classId === c.id && l.date === prefDate);
   modal(`
     <h3>${h(fullName(c))}</h3>
     <div class="muted">${c.brand ? h(brandLabel(c.brand)) + ' · ' : ''}<span class="badge ${c.plan === 'team' ? 'team' : ''}">${PLAN_LABEL[c.plan]}</span></div>
-    <p><b>${DAYS_LONG[c.day - 1]} ${c.start}–${c.end}</b><br>Superfit ${h(st.name)}${st.address ? ' · ' + h(st.address) : ''}</p>
+    <p><b>${past ? fmtDate(prefDate) : DAYS_LONG[c.day - 1]} ${c.start}–${c.end}</b><br>Superfit ${h(st.name)}${st.address ? ' · ' + h(st.address) : ''}</p>
     ${ci ? `<div class="card">
       <div class="row between"><b>${h(ci.title)}</b><span class="small" title="Intensity">${dots(ci.intensity)}</span></div>
       <p class="small">${h(ci.what)}</p>
@@ -339,13 +356,15 @@ function openClass(id, prefDate) {
       ${ci.tip ? `<p class="small"><b>Tip:</b> ${h(ci.tip)}</p>` : ''}
       ${ci.source ? `<a class="small" href="${h(ci.source)}" target="_blank" rel="noopener">More about this class ↗</a>` : ''}
     </div>` : ''}
-    <label>Date</label>
+    ${past ? `<div class="actions">${logged ? `<button class="btn" disabled>Logged ✓</button>`
+      : `<button class="btn" data-act="log-class" data-id="${h(c.id)}" data-date="${prefDate}">✓ Log this class</button>`}</div>`
+    : `<label>Date</label>
     <select id="class-date">${dates.map(d => `<option value="${d}" ${d === prefDate ? 'selected' : ''}>${fmtDate(d)}</option>`).join('')}</select>
     <div class="actions">
       <button class="btn" data-act="add-agenda" data-id="${h(c.id)}">＋ Add to agenda</button>
       <button class="btn ghost" data-act="add-invite" data-id="${h(c.id)}">Add &amp; invite</button>
       <a class="btn plain" href="${h(routeUrl(st))}" target="_blank" rel="noopener">🗺️ Route</a>
-    </div>`);
+    </div>`}`);
 }
 
 function addToAgenda(classId, date) {
@@ -789,6 +808,10 @@ function saveLogForm() {
 // One-tap check-in for a planned class: type from the class, minutes from its length, friends from the invite.
 function checkIn(ent) {
   ent.status = 'done';
+  logClass(ent);
+}
+// Logs a class snapshot (an agenda entry, or a past class picked on the Classes screen).
+function logClass(ent) {
   const c = schedule.classes.find(x => x.id === ent.classId) || { name: ent.name, brand: '', tags: [] };
   const type = classInfo(c)?.type || 'other', minutes = hmMinutes(ent.start, ent.end);
   const e = logWorkout({ date: ent.date, start: ent.start, name: ent.name, studio: ent.studio, studioName: ent.studioName, classId: ent.classId,
@@ -943,6 +966,11 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'goal') { S.prefs.weeklyGoal = +t.value; save(); toast('Goal saved'); }
+  else if (t.id === 'past-date') {
+    const ok = t.value >= pastMin() && t.value <= todayYmd();
+    if (t.value && !ok) toast('Pick a day in the last 14 days');
+    pastDate = ok ? t.value : null; renderSearch();
+  }
   else if (t.id === 'set-me-name' || t.id === 'set-me-phone') { S.me = { ...S.me, [t.id === 'set-me-name' ? 'name' : 'phone']: t.value.trim(), asked: true }; save(); toast('Saved'); }
   else if (t.id === 'pdf-input') { if (t.files.length) importPdfs([...t.files]); }
   else if (t.id === 'backup-input') importBackup(t.files[0]);
@@ -985,6 +1013,16 @@ document.addEventListener('click', async e => {
     }
     case 'undo-plan': S.agenda = S.agenda.filter(a => a.id !== id); save(); render(); toast('Removed from agenda'); break;
     case 'open-class': openClass(id, el.dataset.date); break;
+    case 'past-clear': pastDate = null; renderSearch(); break;
+    case 'log-class': {
+      // A class still planned for that date is checked in (keeps its friends); otherwise log a snapshot.
+      const c = schedule.classes.find(x => x.id === id), date = el.dataset.date;
+      const ent = S.agenda.find(a => a.classId === id && a.date === date && a.status === 'planned');
+      closeModal();
+      if (ent) checkIn(ent);
+      else logClass({ date, start: c.start, end: c.end, name: fullName(c), studio: c.studio, studioName: studioById(c.studio).name, classId: id });
+      break;
+    }
     case 'goto-settings': tab = 'settings'; render(); break;
     case 'add-agenda': { const d = $('#class-date')?.value; if (!d) return toast('No upcoming date'); addToAgenda(id, d); closeModal(); if (tab === 'search') renderSearch(); break; }
     case 'add-invite': { const d = $('#class-date')?.value; if (!d) return toast('No upcoming date'); const ent = addToAgenda(id, d); inviteSheet(ent); break; }

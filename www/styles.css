@@ -173,6 +173,9 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 }
 .seg.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .segrow .sep { flex: none; width: 8px; }
+.pastrow { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 14px; }
+.pastrow input { width: auto; margin: 0; padding: 6px 8px; }
+.segrow.dim { opacity: .4; }
 
 .daygrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin-top: 10px; }
 .daycard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 6px 6px; min-width: 0; }
