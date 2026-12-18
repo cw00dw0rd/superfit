@@ -112,6 +112,13 @@ check('v5 upgrade adds templates and custom exercises', () => {
   assert.deepEqual(s.log, v5.log);
 });
 
+// 4g. v6 -> v7: an empty readiness map is added; an existing one is kept.
+check('v6 upgrade adds readiness', () => {
+  const v6 = JSON.parse(fs.readFileSync(new URL('v6.json', dir)));
+  assert.deepEqual(migrate(v6).state.readiness, {});
+  assert.deepEqual(migrate({ ...v6, readiness: { '2026-12-18': { energy: 'high', x: 1 } } }).state.readiness, { '2026-12-18': { energy: 'high', x: 1 } });
+});
+
 // 5. Unreadable data is quarantined, never overwritten.
 check('corrupt data is quarantined', () => {
   const st = memory({ [STORAGE_KEY]: '{"agenda": [ broken' });

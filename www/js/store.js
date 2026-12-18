@@ -7,7 +7,7 @@
 // Environment-neutral (browser + Node tests): pass in a Storage-like object.
 
 export const STORAGE_KEY = 'sfp.v1';
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const DEFAULTS = {
   prefs: { studios: [], plan: 'all', day: 'all', tod: 'all', q: '', weeklyGoal: 2, days: [], tods: [], plans: [], allStudios: false },
@@ -15,7 +15,7 @@ export const DEFAULTS = {
   rewards: [{ at: 2, text: '', receivedAt: null }, { at: 5, text: '', receivedAt: null }, { at: 10, text: '', receivedAt: null }],
   badgesSeen: null,
   me: { name: '', phone: '', asked: false },
-  activities: [], templates: [], customExercises: [],
+  activities: [], templates: [], customExercises: [], readiness: {},
 };
 
 // Training times (prefs.train): when you like to train and when you're free. They only rank suggestions.
@@ -54,6 +54,8 @@ const MIGRATIONS = {
   // Strength activities may carry items (the session's set-up) and session (an unfinished workout);
   // log entries may carry exercises (a snapshot with sets {kg, reps, done}) and note.
   6: s => ({ ...s, templates: arr(s.templates), customExercises: arr(s.customExercises) }),
+  // v7 (2026-12-18): readiness = daily check by date: {energy, soreness, note?, at} or {skipped: true, at}.
+  7: s => ({ ...s, readiness: isObj(s.readiness) ? s.readiness : {} }),
 };
 
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -66,6 +68,7 @@ export function normalize(s) {
   for (const k of ['studios', 'days', 'tods', 'plans']) out.prefs[k] = arr(out.prefs[k]);
   for (const k of ['agenda', 'friends', 'log', 'activities', 'templates', 'customExercises']) out[k] = arr(s[k]);
   out.nameFixes = isObj(s.nameFixes) ? s.nameFixes : {};
+  out.readiness = isObj(s.readiness) ? s.readiness : {};
   if (!('schedule' in out)) out.schedule = null;
   if (!('lastSync' in out)) out.lastSync = null;
   // Rewards: keep every stored row (and its fields); add any milestone that is missing.
