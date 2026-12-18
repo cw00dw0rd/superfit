@@ -1517,6 +1517,7 @@ function openLogForm(existing) {
   modal(`<h3>${existing ? 'Edit workout' : 'Log a workout'}</h3>
     ${existing?.classId || existing?.exercises ? `<p class="small muted">${h(existing.name)}</p>` : ''}
     ${existing?.exercises?.length ? setsSummaryHtml(existing) : ''}
+    <div id="lf-map"></div>
     <div class="typegrid" role="radiogroup" aria-label="Workout type">${WORKOUT_TYPES.map(t => `<button class="typebtn" role="radio" aria-checked="false" data-act="lf-type" data-id="${t.id}"><span>${t.ico}</span>${t.short}</button>`).join('')}</div>
     <div id="lf-other" hidden><input id="lf-note" placeholder="What was it? (optional)" maxlength="60" value="${h(logForm.note)}"></div>
     <div class="lf-row">
@@ -1541,6 +1542,11 @@ function syncLogForm() {
   const custom = $('#lf-min');
   if (custom && document.activeElement !== custom) custom.value = f.minutes && ![30, 45, 60, 90].includes(f.minutes) ? f.minutes : '';
   document.querySelectorAll('[data-act=lf-friend]').forEach(b => b.classList.toggle('on', f.friends.includes(b.dataset.id)));
+  // Muscle map of this workout: its sets, else its class profile, else the chosen type and length.
+  const ex = f.editId ? S.log.find(l => l.id === f.editId) : null, date = ex?.date || todayYmd();
+  const entry = { ...ex, date, type: f.type || ex?.type, minutes: f.minutes || ex?.minutes };
+  const map = $('#lf-map');
+  if (map) map.innerHTML = entry.type || entry.classId || entry.exercises?.length ? bodyMap(weekLoad({ log: [entry], days: [date], profileOf }).done, { small: true }) : '';
 }
 function saveLogForm() {
   const f = logForm;
