@@ -1,0 +1,673 @@
+{
+ "_note": "Exercise library (app data, may change freely). Muscles: chest shoulders biceps triceps forearms abs obliques lats traps lowerback glutes quads hamstrings calves. impact 1-3 = how demanding per set. Logged workouts keep their own snapshot.",
+ "exercises": [
+  {
+   "id": "bench-press",
+   "name": "Bench press",
+   "equipment": "barbell",
+   "primary": [
+    "chest"
+   ],
+   "secondary": [
+    "triceps",
+    "shoulders"
+   ],
+   "sets": 3,
+   "reps": "6–10",
+   "rest": 120,
+   "impact": 3
+  },
+  {
+   "id": "incline-db-press",
+   "name": "Incline dumbbell press",
+   "equipment": "dumbbell",
+   "primary": [
+    "chest",
+    "shoulders"
+   ],
+   "secondary": [
+    "triceps"
+   ],
+   "sets": 3,
+   "reps": "8–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "db-bench-press",
+   "name": "Dumbbell bench press",
+   "equipment": "dumbbell",
+   "primary": [
+    "chest"
+   ],
+   "secondary": [
+    "triceps",
+    "shoulders"
+   ],
+   "sets": 3,
+   "reps": "8–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "chest-press-machine",
+   "name": "Chest press machine",
+   "equipment": "machine",
+   "primary": [
+    "chest"
+   ],
+   "secondary": [
+    "triceps",
+    "shoulders"
+   ],
+   "sets": 3,
+   "reps": "10–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "cable-fly",
+   "name": "Cable fly",
+   "equipment": "cable",
+   "primary": [
+    "chest"
+   ],
+   "secondary": [
+    "shoulders"
+   ],
+   "sets": 3,
+   "reps": "12–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "push-up",
+   "name": "Push-up",
+   "equipment": "bodyweight",
+   "primary": [
+    "chest",
+    "triceps"
+   ],
+   "secondary": [
+    "shoulders",
+    "abs"
+   ],
+   "sets": 3,
+   "reps": "10–20",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "dips",
+   "name": "Dips",
+   "equipment": "bodyweight",
+   "primary": [
+    "triceps",
+    "chest"
+   ],
+   "secondary": [
+    "shoulders"
+   ],
+   "sets": 3,
+   "reps": "6–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "shoulder-press",
+   "name": "Shoulder press",
+   "equipment": "dumbbell",
+   "primary": [
+    "shoulders"
+   ],
+   "secondary": [
+    "triceps",
+    "traps"
+   ],
+   "sets": 3,
+   "reps": "8–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "overhead-press",
+   "name": "Overhead press",
+   "equipment": "barbell",
+   "primary": [
+    "shoulders"
+   ],
+   "secondary": [
+    "triceps",
+    "traps",
+    "abs"
+   ],
+   "sets": 3,
+   "reps": "5–8",
+   "rest": 120,
+   "impact": 3
+  },
+  {
+   "id": "shoulder-press-machine",
+   "name": "Shoulder press machine",
+   "equipment": "machine",
+   "primary": [
+    "shoulders"
+   ],
+   "secondary": [
+    "triceps"
+   ],
+   "sets": 3,
+   "reps": "10–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "lateral-raise",
+   "name": "Lateral raises",
+   "equipment": "dumbbell",
+   "primary": [
+    "shoulders"
+   ],
+   "secondary": [
+    "traps"
+   ],
+   "sets": 3,
+   "reps": "12–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "cable-lateral-raise",
+   "name": "Cable lateral raise",
+   "equipment": "cable",
+   "primary": [
+    "shoulders"
+   ],
+   "secondary": [],
+   "sets": 3,
+   "reps": "12–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "rear-delt-fly",
+   "name": "Rear delt fly",
+   "equipment": "dumbbell",
+   "primary": [
+    "shoulders"
+   ],
+   "secondary": [
+    "traps"
+   ],
+   "sets": 3,
+   "reps": "12–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "face-pull",
+   "name": "Face pull",
+   "equipment": "cable",
+   "primary": [
+    "shoulders",
+    "traps"
+   ],
+   "secondary": [
+    "biceps"
+   ],
+   "sets": 3,
+   "reps": "12–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "lat-pulldown",
+   "name": "Lat pulldown",
+   "equipment": "cable",
+   "primary": [
+    "lats"
+   ],
+   "secondary": [
+    "biceps",
+    "forearms"
+   ],
+   "sets": 3,
+   "reps": "8–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "pull-up",
+   "name": "Pull-up",
+   "equipment": "bodyweight",
+   "primary": [
+    "lats"
+   ],
+   "secondary": [
+    "biceps",
+    "forearms",
+    "abs"
+   ],
+   "sets": 3,
+   "reps": "5–10",
+   "rest": 120,
+   "impact": 3
+  },
+  {
+   "id": "seated-cable-row",
+   "name": "Seated cable row",
+   "equipment": "cable",
+   "primary": [
+    "lats"
+   ],
+   "secondary": [
+    "biceps",
+    "traps"
+   ],
+   "sets": 3,
+   "reps": "8–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "barbell-row",
+   "name": "Barbell row",
+   "equipment": "barbell",
+   "primary": [
+    "lats",
+    "traps"
+   ],
+   "secondary": [
+    "biceps",
+    "lowerback"
+   ],
+   "sets": 3,
+   "reps": "6–10",
+   "rest": 120,
+   "impact": 3
+  },
+  {
+   "id": "db-row",
+   "name": "One-arm dumbbell row",
+   "equipment": "dumbbell",
+   "primary": [
+    "lats"
+   ],
+   "secondary": [
+    "biceps",
+    "traps"
+   ],
+   "sets": 3,
+   "reps": "8–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "shrug",
+   "name": "Shrugs",
+   "equipment": "dumbbell",
+   "primary": [
+    "traps"
+   ],
+   "secondary": [
+    "forearms"
+   ],
+   "sets": 3,
+   "reps": "10–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "deadlift",
+   "name": "Deadlift",
+   "equipment": "barbell",
+   "primary": [
+    "hamstrings",
+    "glutes",
+    "lowerback"
+   ],
+   "secondary": [
+    "quads",
+    "traps",
+    "forearms"
+   ],
+   "sets": 3,
+   "reps": "3–6",
+   "rest": 180,
+   "impact": 3
+  },
+  {
+   "id": "romanian-deadlift",
+   "name": "Romanian deadlift",
+   "equipment": "barbell",
+   "primary": [
+    "hamstrings"
+   ],
+   "secondary": [
+    "glutes",
+    "lowerback"
+   ],
+   "sets": 3,
+   "reps": "8–10",
+   "rest": 120,
+   "impact": 3
+  },
+  {
+   "id": "back-extension",
+   "name": "Back extension",
+   "equipment": "bench",
+   "primary": [
+    "lowerback"
+   ],
+   "secondary": [
+    "glutes",
+    "hamstrings"
+   ],
+   "sets": 3,
+   "reps": "10–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "squat",
+   "name": "Squats",
+   "equipment": "barbell",
+   "primary": [
+    "quads",
+    "glutes"
+   ],
+   "secondary": [
+    "hamstrings",
+    "lowerback",
+    "abs"
+   ],
+   "sets": 3,
+   "reps": "5–8",
+   "rest": 150,
+   "impact": 3
+  },
+  {
+   "id": "goblet-squat",
+   "name": "Goblet squat",
+   "equipment": "dumbbell",
+   "primary": [
+    "quads",
+    "glutes"
+   ],
+   "secondary": [
+    "abs"
+   ],
+   "sets": 3,
+   "reps": "10–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "leg-press",
+   "name": "Leg press",
+   "equipment": "machine",
+   "primary": [
+    "quads",
+    "glutes"
+   ],
+   "secondary": [
+    "hamstrings"
+   ],
+   "sets": 3,
+   "reps": "10–12",
+   "rest": 120,
+   "impact": 2
+  },
+  {
+   "id": "lunge",
+   "name": "Walking lunges",
+   "equipment": "dumbbell",
+   "primary": [
+    "quads",
+    "glutes"
+   ],
+   "secondary": [
+    "hamstrings",
+    "calves"
+   ],
+   "sets": 3,
+   "reps": "10–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "bulgarian-split-squat",
+   "name": "Bulgarian split squat",
+   "equipment": "dumbbell",
+   "primary": [
+    "quads",
+    "glutes"
+   ],
+   "secondary": [
+    "hamstrings"
+   ],
+   "sets": 3,
+   "reps": "8–10",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "leg-extension",
+   "name": "Leg extension",
+   "equipment": "machine",
+   "primary": [
+    "quads"
+   ],
+   "secondary": [],
+   "sets": 3,
+   "reps": "12–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "leg-curl",
+   "name": "Leg curl",
+   "equipment": "machine",
+   "primary": [
+    "hamstrings"
+   ],
+   "secondary": [
+    "calves"
+   ],
+   "sets": 3,
+   "reps": "10–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "hip-thrust",
+   "name": "Hip thrust",
+   "equipment": "barbell",
+   "primary": [
+    "glutes"
+   ],
+   "secondary": [
+    "hamstrings"
+   ],
+   "sets": 3,
+   "reps": "8–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "calf-raise",
+   "name": "Standing calf raise",
+   "equipment": "machine",
+   "primary": [
+    "calves"
+   ],
+   "secondary": [],
+   "sets": 3,
+   "reps": "12–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "biceps-curl",
+   "name": "Biceps curls",
+   "equipment": "dumbbell",
+   "primary": [
+    "biceps"
+   ],
+   "secondary": [
+    "forearms"
+   ],
+   "sets": 3,
+   "reps": "10–12",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "hammer-curl",
+   "name": "Hammer curls",
+   "equipment": "dumbbell",
+   "primary": [
+    "biceps",
+    "forearms"
+   ],
+   "secondary": [],
+   "sets": 3,
+   "reps": "10–12",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "cable-curl",
+   "name": "Cable curl",
+   "equipment": "cable",
+   "primary": [
+    "biceps"
+   ],
+   "secondary": [
+    "forearms"
+   ],
+   "sets": 3,
+   "reps": "12–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "triceps-pushdown",
+   "name": "Triceps pushdowns",
+   "equipment": "cable",
+   "primary": [
+    "triceps"
+   ],
+   "secondary": [],
+   "sets": 3,
+   "reps": "10–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "overhead-triceps",
+   "name": "Overhead triceps extension",
+   "equipment": "dumbbell",
+   "primary": [
+    "triceps"
+   ],
+   "secondary": [],
+   "sets": 3,
+   "reps": "10–12",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "skull-crusher",
+   "name": "Skull crushers",
+   "equipment": "barbell",
+   "primary": [
+    "triceps"
+   ],
+   "secondary": [],
+   "sets": 3,
+   "reps": "8–12",
+   "rest": 90,
+   "impact": 2
+  },
+  {
+   "id": "cable-crunch",
+   "name": "Cable crunches",
+   "equipment": "cable",
+   "primary": [
+    "abs"
+   ],
+   "secondary": [
+    "obliques"
+   ],
+   "sets": 3,
+   "reps": "12–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "plank",
+   "name": "Plank (seconds)",
+   "equipment": "bodyweight",
+   "primary": [
+    "abs"
+   ],
+   "secondary": [
+    "obliques",
+    "shoulders"
+   ],
+   "sets": 3,
+   "reps": "30–60",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "hanging-leg-raise",
+   "name": "Hanging leg raise",
+   "equipment": "bodyweight",
+   "primary": [
+    "abs"
+   ],
+   "secondary": [
+    "obliques",
+    "forearms"
+   ],
+   "sets": 3,
+   "reps": "8–15",
+   "rest": 60,
+   "impact": 1
+  },
+  {
+   "id": "russian-twist",
+   "name": "Russian twist",
+   "equipment": "bodyweight",
+   "primary": [
+    "obliques"
+   ],
+   "secondary": [
+    "abs"
+   ],
+   "sets": 3,
+   "reps": "15–20",
+   "rest": 45,
+   "impact": 1
+  },
+  {
+   "id": "farmer-carry",
+   "name": "Farmer’s carry (metres)",
+   "equipment": "dumbbell",
+   "primary": [
+    "forearms",
+    "traps"
+   ],
+   "secondary": [
+    "abs",
+    "glutes"
+   ],
+   "sets": 3,
+   "reps": "30–40",
+   "rest": 90,
+   "impact": 2
+  }
+ ]
+}

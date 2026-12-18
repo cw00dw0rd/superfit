@@ -1,5 +1,5 @@
 {
- "_note": "Matched against \"<brand> <class name>\" (case-insensitive, word start). First match wins, so specific entries come before general ones. \"source\" is shown as a link in the app. \"type\" (upper | lower | full | cardio | yoga | other) is the workout type logged when you check in to the class.",
+ "_note": "Matched against \"<brand> <class name>\" (case-insensitive, word start). First match wins, so specific entries come before general ones. \"source\" is shown as a link in the app. \"type\" (upper | lower | full | cardio | yoga | other) is the workout type logged when you check in to the class. \"muscles\" = indicative share of work per muscle group (0-1) for the body map.",
  "entries": [
   {
    "keys": [
@@ -15,7 +15,22 @@
    "bring": "Towel, water. Barbell and plates are provided.",
    "tip": "Learn the moves in regular BODYPUMP first, then go heavier here.",
    "source": "https://www.ymcapkc.org/node/1221573",
-   "type": "full"
+   "type": "full",
+   "muscles": {
+    "chest": 0.8,
+    "shoulders": 0.6,
+    "biceps": 0.4,
+    "triceps": 0.6,
+    "lats": 0.7,
+    "traps": 0.4,
+    "abs": 0.4,
+    "obliques": 0.2,
+    "lowerback": 0.6,
+    "glutes": 0.9,
+    "quads": 1,
+    "hamstrings": 0.8,
+    "calves": 0.2
+   }
   },
   {
    "keys": [
@@ -32,7 +47,22 @@
    "bring": "Towel, water. Barbell, plates and step are provided.",
    "tip": "Start lighter than you think, because the high rep count adds up.",
    "source": "https://superfit.club/kurse/bodypump",
-   "type": "full"
+   "type": "full",
+   "muscles": {
+    "chest": 0.6,
+    "shoulders": 0.6,
+    "biceps": 0.5,
+    "triceps": 0.6,
+    "lats": 0.6,
+    "traps": 0.3,
+    "abs": 0.5,
+    "obliques": 0.3,
+    "lowerback": 0.4,
+    "glutes": 0.7,
+    "quads": 0.8,
+    "hamstrings": 0.5,
+    "calves": 0.2
+   }
   },
   {
    "keys": [
@@ -49,7 +79,15 @@
    "bring": "Towel, water, cushioned trainers.",
    "tip": "Learn the moves at low impact first, then add power.",
    "source": "https://superfit.club/kurse/bodycombat",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "shoulders": 0.5,
+    "abs": 0.5,
+    "obliques": 0.6,
+    "glutes": 0.4,
+    "quads": 0.5,
+    "calves": 0.4
+   }
   },
   {
    "keys": [
@@ -66,7 +104,15 @@
    "bring": "Towel, water.",
    "tip": "",
    "source": "https://superfit.club/kurse/bodyattack-express",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "quads": 0.5,
+    "glutes": 0.5,
+    "calves": 0.5,
+    "abs": 0.3,
+    "shoulders": 0.3,
+    "chest": 0.2
+   }
   },
   {
    "keys": [
@@ -83,7 +129,16 @@
    "bring": "Towel, water, good trainers.",
    "tip": "",
    "source": "https://superfit.club/kurse/bodyattack",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "quads": 0.6,
+    "glutes": 0.6,
+    "calves": 0.6,
+    "abs": 0.4,
+    "shoulders": 0.3,
+    "chest": 0.3,
+    "triceps": 0.2
+   }
   },
   {
    "keys": [
@@ -100,7 +155,13 @@
    "bring": "Comfortable clothes.",
    "tip": "",
    "source": "https://superfit.club/kurse/bodybalance-express",
-   "type": "yoga"
+   "type": "yoga",
+   "muscles": {
+    "abs": 0.2,
+    "lowerback": 0.2,
+    "hamstrings": 0.2,
+    "glutes": 0.2
+   }
   },
   {
    "keys": [
@@ -119,7 +180,15 @@
    "bring": "Comfortable clothes, usually barefoot.",
    "tip": "A good recovery session between harder days.",
    "source": "https://superfit.club/kurse/bodybalance",
-   "type": "yoga"
+   "type": "yoga",
+   "muscles": {
+    "abs": 0.3,
+    "obliques": 0.2,
+    "lowerback": 0.2,
+    "hamstrings": 0.2,
+    "glutes": 0.2,
+    "shoulders": 0.2
+   }
   },
   {
    "keys": [
@@ -139,7 +208,13 @@
    "bring": "Towel, water, trainers.",
    "tip": "Keep the step low until the choreography feels easy.",
    "source": "https://superfit.club/kurse/lmi-step",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "quads": 0.6,
+    "glutes": 0.6,
+    "calves": 0.5,
+    "hamstrings": 0.3
+   }
   },
   {
    "keys": [
@@ -156,7 +231,13 @@
    "bring": "Trainers, water.",
    "tip": "Choreography repeats, so it clicks by the second or third time.",
    "source": "https://superfit.club/kurse/bodyjam",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "quads": 0.3,
+    "glutes": 0.3,
+    "calves": 0.4,
+    "abs": 0.2
+   }
   },
   {
    "keys": [
@@ -172,7 +253,18 @@
    "bring": "Towel, water.",
    "tip": "Max effort in short bursts; rest is part of the plan.",
    "source": "https://www.lesmills.com/workouts/",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "quads": 0.6,
+    "glutes": 0.6,
+    "hamstrings": 0.4,
+    "chest": 0.4,
+    "shoulders": 0.4,
+    "triceps": 0.3,
+    "abs": 0.6,
+    "obliques": 0.3,
+    "calves": 0.3
+   }
   },
   {
    "keys": [
@@ -190,7 +282,15 @@
    "bring": "A mat (usually provided), comfortable clothes. Sometimes bands are used.",
    "tip": "Expect a strong burn, not a stretch class.",
    "source": "https://www.lesmills.com/uk/articles/shapes-in-numbers",
-   "type": "full"
+   "type": "full",
+   "muscles": {
+    "glutes": 0.5,
+    "quads": 0.4,
+    "hamstrings": 0.3,
+    "abs": 0.4,
+    "shoulders": 0.3,
+    "triceps": 0.3
+   }
   },
   {
    "keys": [
@@ -209,7 +309,13 @@
    "bring": "Comfortable clothes.",
    "tip": "",
    "source": "https://www.lesmills.com.au/clubs-and-facilities/our-workouts/innovation/les-mills-pilates/",
-   "type": "yoga"
+   "type": "yoga",
+   "muscles": {
+    "abs": 0.6,
+    "obliques": 0.4,
+    "lowerback": 0.3,
+    "glutes": 0.3
+   }
   },
   {
    "keys": [
@@ -227,7 +333,13 @@
    "bring": "Comfortable clothes.",
    "tip": "",
    "source": "https://www.lesmills.com/workouts/les-mills-yoga",
-   "type": "yoga"
+   "type": "yoga",
+   "muscles": {
+    "abs": 0.2,
+    "lowerback": 0.2,
+    "hamstrings": 0.2,
+    "shoulders": 0.2
+   }
   },
   {
    "keys": [
@@ -245,7 +357,13 @@
    "bring": "Towel, water.",
    "tip": "Pairs well right after a cardio class.",
    "source": "https://www.lesmills.com/workouts/",
-   "type": "upper"
+   "type": "upper",
+   "muscles": {
+    "abs": 0.9,
+    "obliques": 0.7,
+    "lowerback": 0.4,
+    "glutes": 0.2
+   }
   },
   {
    "keys": [
@@ -262,7 +380,13 @@
    "bring": "Trainers, water.",
    "tip": "",
    "source": "https://www.lesmills.com/workouts/",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "quads": 0.3,
+    "glutes": 0.3,
+    "calves": 0.4,
+    "abs": 0.2
+   }
   },
   {
    "keys": [
@@ -279,7 +403,14 @@
    "bring": "Trainers, water.",
    "tip": "",
    "source": "https://fragfitty.de/en/articles/fibo-2026-isaac-kyere-gmbh",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "quads": 0.4,
+    "glutes": 0.4,
+    "calves": 0.4,
+    "abs": 0.3,
+    "shoulders": 0.2
+   }
   },
   {
    "keys": [
@@ -296,7 +427,13 @@
    "bring": "Trainers, water.",
    "tip": "",
    "source": "https://kartamultisport.pl/en/article/salsation-take-care-of-your-mood-and-fitness-with-your-favourite-rhythm",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "quads": 0.3,
+    "glutes": 0.3,
+    "calves": 0.3,
+    "abs": 0.2
+   }
   },
   {
    "keys": [
@@ -314,7 +451,14 @@
    "bring": "Water. A mat may help; sticks are usually provided.",
    "tip": "",
    "source": "https://poundfit.com/?p=68779",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "quads": 0.4,
+    "glutes": 0.4,
+    "calves": 0.3,
+    "abs": 0.2,
+    "shoulders": 0.2
+   }
   },
   {
    "keys": [
@@ -331,7 +475,13 @@
    "bring": "Trainers, water.",
    "tip": "",
    "source": "https://www.zumba.com/",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "quads": 0.3,
+    "glutes": 0.3,
+    "calves": 0.4,
+    "abs": 0.2
+   }
   },
   {
    "keys": [
@@ -348,7 +498,13 @@
    "bring": "Comfortable clothes. Mats are usually provided.",
    "tip": "",
    "source": "",
-   "type": "yoga"
+   "type": "yoga",
+   "muscles": {
+    "abs": 0.2,
+    "lowerback": 0.2,
+    "hamstrings": 0.2,
+    "shoulders": 0.2
+   }
   },
   {
    "keys": [
@@ -365,7 +521,13 @@
    "bring": "Comfortable clothes.",
    "tip": "",
    "source": "",
-   "type": "yoga"
+   "type": "yoga",
+   "muscles": {
+    "abs": 0.6,
+    "obliques": 0.4,
+    "lowerback": 0.3,
+    "glutes": 0.3
+   }
   },
   {
    "keys": [
@@ -382,7 +544,14 @@
    "bring": "Towel, water.",
    "tip": "",
    "source": "",
-   "type": "lower"
+   "type": "lower",
+   "muscles": {
+    "abs": 0.6,
+    "obliques": 0.3,
+    "glutes": 0.8,
+    "quads": 0.6,
+    "hamstrings": 0.4
+   }
   },
   {
    "keys": [
@@ -398,7 +567,12 @@
    "bring": "Towel.",
    "tip": "Easy to add on after another workout.",
    "source": "https://superfit.club/kurse/bauch",
-   "type": "upper"
+   "type": "upper",
+   "muscles": {
+    "abs": 1,
+    "obliques": 0.7,
+    "lowerback": 0.2
+   }
   },
   {
    "keys": [
@@ -416,7 +590,13 @@
    "bring": "Towel.",
    "tip": "",
    "source": "https://superfit.club/kurse/po",
-   "type": "lower"
+   "type": "lower",
+   "muscles": {
+    "glutes": 1,
+    "quads": 0.8,
+    "hamstrings": 0.6,
+    "calves": 0.3
+   }
   },
   {
    "keys": [
@@ -434,7 +614,14 @@
    "bring": "Comfortable clothes.",
    "tip": "",
    "source": "https://superfit.club/kurse/rucken",
-   "type": "upper"
+   "type": "upper",
+   "muscles": {
+    "lowerback": 0.6,
+    "lats": 0.3,
+    "traps": 0.3,
+    "abs": 0.3,
+    "glutes": 0.2
+   }
   },
   {
    "keys": [
@@ -451,7 +638,12 @@
    "bring": "Nothing needed.",
    "tip": "Stack it right after a class.",
    "source": "https://superfit.club/kurse/stretch",
-   "type": "yoga"
+   "type": "yoga",
+   "muscles": {
+    "hamstrings": 0.1,
+    "lowerback": 0.1,
+    "shoulders": 0.1
+   }
   },
   {
    "keys": [
@@ -467,7 +659,13 @@
    "bring": "Comfortable clothes.",
    "tip": "",
    "source": "",
-   "type": "yoga"
+   "type": "yoga",
+   "muscles": {
+    "hamstrings": 0.1,
+    "lowerback": 0.1,
+    "shoulders": 0.1,
+    "glutes": 0.1
+   }
   },
   {
    "keys": [
@@ -484,7 +682,13 @@
    "bring": "Comfortable clothes.",
    "tip": "",
    "source": "https://superfit.club/kurse/faszientrainning",
-   "type": "yoga"
+   "type": "yoga",
+   "muscles": {
+    "hamstrings": 0.1,
+    "quads": 0.1,
+    "lowerback": 0.1,
+    "calves": 0.1
+   }
   },
   {
    "keys": [
@@ -502,7 +706,22 @@
    "bring": "Towel, water.",
    "tip": "",
    "source": "https://superfit.club/kurse/fullbody-workout",
-   "type": "full"
+   "type": "full",
+   "muscles": {
+    "chest": 0.6,
+    "shoulders": 0.6,
+    "biceps": 0.5,
+    "triceps": 0.6,
+    "lats": 0.6,
+    "traps": 0.3,
+    "abs": 0.5,
+    "obliques": 0.3,
+    "lowerback": 0.4,
+    "glutes": 0.7,
+    "quads": 0.8,
+    "hamstrings": 0.5,
+    "calves": 0.2
+   }
   },
   {
    "keys": [
@@ -519,7 +738,16 @@
    "bring": "Towel, water.",
    "tip": "",
    "source": "",
-   "type": "upper"
+   "type": "upper",
+   "muscles": {
+    "chest": 0.8,
+    "shoulders": 0.7,
+    "biceps": 0.6,
+    "triceps": 0.7,
+    "lats": 0.8,
+    "traps": 0.4,
+    "abs": 0.3
+   }
   },
   {
    "keys": [
@@ -536,7 +764,16 @@
    "bring": "Towel, water.",
    "tip": "Sessions marked WOMEN are women-only.",
    "source": "https://superfit.club/kurse/circuit",
-   "type": "full"
+   "type": "full",
+   "muscles": {
+    "quads": 0.6,
+    "glutes": 0.6,
+    "chest": 0.5,
+    "shoulders": 0.5,
+    "lats": 0.4,
+    "abs": 0.5,
+    "calves": 0.3
+   }
   },
   {
    "keys": [
@@ -552,7 +789,15 @@
    "bring": "Towel, water.",
    "tip": "",
    "source": "https://superfit.club/kurse/hiit",
-   "type": "cardio"
+   "type": "cardio",
+   "muscles": {
+    "quads": 0.6,
+    "glutes": 0.5,
+    "calves": 0.4,
+    "abs": 0.5,
+    "shoulders": 0.3,
+    "chest": 0.3
+   }
   },
   {
    "keys": [
@@ -569,7 +814,18 @@
    "bring": "Towel, water.",
    "tip": "Step your feet back to make it easier and forward to make it harder.",
    "source": "https://superfit.club/kurse/trx",
-   "type": "full"
+   "type": "full",
+   "muscles": {
+    "chest": 0.5,
+    "lats": 0.6,
+    "shoulders": 0.5,
+    "abs": 0.6,
+    "obliques": 0.4,
+    "glutes": 0.4,
+    "quads": 0.4,
+    "biceps": 0.3,
+    "triceps": 0.3
+   }
   },
   {
    "keys": [
@@ -585,7 +841,13 @@
    "bring": "Your membership card.",
    "tip": "Ideal if you are new or bringing a friend who just joined.",
    "source": "https://superfit.club/kurse-classes",
-   "type": "other"
+   "type": "other",
+   "muscles": {
+    "quads": 0.2,
+    "chest": 0.2,
+    "lats": 0.2,
+    "abs": 0.2
+   }
   },
   {
    "keys": [
@@ -602,7 +864,17 @@
    "bring": "Towel, water.",
    "tip": "",
    "source": "",
-   "type": "full"
+   "type": "full",
+   "muscles": {
+    "quads": 0.6,
+    "glutes": 0.7,
+    "hamstrings": 0.4,
+    "abs": 0.6,
+    "obliques": 0.4,
+    "shoulders": 0.4,
+    "lats": 0.4,
+    "forearms": 0.3
+   }
   },
   {
    "keys": [
@@ -618,7 +890,14 @@
    "bring": "Towel, water.",
    "tip": "",
    "source": "",
-   "type": "full"
+   "type": "full",
+   "muscles": {
+    "quads": 0.4,
+    "glutes": 0.4,
+    "calves": 0.3,
+    "abs": 0.3,
+    "shoulders": 0.3
+   }
   }
  ]
 }

@@ -103,6 +103,15 @@ check('v4 upgrade adds activities and training times', () => {
   assert.equal(migrate(v4).state.prefs.train.priority.times.length, 4);
 });
 
+// 4f. v5 -> v6: empty templates and custom exercises added; activities and log untouched.
+check('v5 upgrade adds templates and custom exercises', () => {
+  const v5 = JSON.parse(fs.readFileSync(new URL('v5.json', dir)));
+  const s = migrate(v5).state;
+  assert.deepEqual([s.templates, s.customExercises], [[], []]);
+  assert.deepEqual(s.activities, v5.activities);
+  assert.deepEqual(s.log, v5.log);
+});
+
 // 5. Unreadable data is quarantined, never overwritten.
 check('corrupt data is quarantined', () => {
   const st = memory({ [STORAGE_KEY]: '{"agenda": [ broken' });

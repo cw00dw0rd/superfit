@@ -1,5 +1,6 @@
 import { syncSchedule, toClasses, diffSchedules } from './js/sync.js';
 import * as store from './js/store.js';
+import { MUSCLES, muscleLabel, workoutLoad, levels as muscleLevels, dominantType, weekLoad, sumLoads } from './js/muscles.js';
 import { weekDays, availability, rankClasses, fmtWindow, addMinutes, TOD_WINDOWS, isoDay, ymd, parseYmd } from './js/plan.js';
 
 // ---------- helpers ----------
@@ -33,14 +34,16 @@ if (!loaded.fresh && !loaded.corrupt && !loaded.newer && loaded.from < store.SCH
 
 let schedule = { studios: [], classes: [] };
 let info = [];
+let library = []; // exercise library (data/exercises.json)
 const studioById = id => schedule.studios.find(s => s.id === id) || { id, name: id };
 
 async function loadData() {
-  const [bundled, ci] = await Promise.all([
+  const [bundled, ci, ex] = await Promise.all([
     fetch('data/schedule.json').then(r => r.json()).catch(() => null),
     fetch('data/classinfo.json').then(r => r.json()).catch(() => ({ entries: [] })),
+    fetch('data/exercises.json').then(r => r.json()).catch(() => ({ exercises: [] })),
   ]);
-  info = ci.entries;
+  info = ci.entries; library = ex.exercises;
   // Use whichever schedule is newer: one synced on this device, or the one shipped with the app.
   const local = S.schedule;
   schedule = local && (!bundled || (local.generated || '') >= (bundled.generated || '')) ? local : bundled || { studios: [], classes: [] };
@@ -407,6 +410,7 @@ let plannerWeek = null; // Monday of the week shown; null = this week
 const dm = date => `${+date.slice(8)}.${+date.slice(5, 7)}.`;
 
 function renderAgenda() {
+  if (tracker) return renderTracker();
   const today = todayYmd(), days = weekDays(plannerWeek || today), isThisWeek = days.includes(today);
   const done = [...S.log].sort((a, b) => byTime(b, a));
   const logged = S.log.filter(l => days.includes(l.date)).length, left = plannedLeft(days);
@@ -419,8 +423,10 @@ function renderAgenda() {
       ${isThisWeek ? '' : `<button class="btn sm plain" data-act="week" data-id="0">Today</button>`}
       <button class="btn sm plain" data-act="week" data-id="7" aria-label="Next week">›</button>
     </div>
+    ${weekMapHtml(days)}
     ${days.map(d => dayHtml(d, today)).join('')}
-    <div class="actions"><button class="btn plain block" data-act="log-manual">＋ Log another workout</button>
+    <div class="actions"><button class="btn ghost block" data-act="new-workout">🏋️ Start a workout now</button>
+      <button class="btn plain block" data-act="log-manual">＋ Log another workout</button>
       ${isIos && standalone ? `<button class="btn plain block" data-act="join-paste">📋 Paste invite</button>` : ''}</div>
     <h2>All workouts (${done.length})</h2>
     ${done.length ? done.slice(0, showAllDone ? done.length : 10).map(l => `<div class="card row"><div class="grow"><div class="name">${workoutIcon(l)} ${h(l.name)}</div>
@@ -446,11 +452,12 @@ function dayHtml(date, today) {
 
 function planRow(e) {
   const meta = [e.logged ? e.studioName : isClass(e) ? e.studioName : '', e.minutes && !isClass(e) ? `${e.minutes} min` : '',
+    (e.logged ? e.exercises : e.items)?.length ? `${(e.logged ? e.exercises : e.items).length} exercises` : '',
     e.logged && e.friends.length ? `👥 ${e.friends.length}` : '', e.logged ? '' : altNote(e)].filter(Boolean).join(' · ');
   return `<button class="prow ${isClass(e) ? e.plan || '' : 'act'} ${e.status}" data-act="${e.logged ? 'log-edit' : 'plan-open'}" data-id="${e.id}">
     <span class="t">${e.start || ''}</span>
     <span class="n">${e.logged ? workoutIcon(e) : planIcon(e)} ${h(e.name)}</span>
-    <span class="st ${e.status}">${e.status === 'planned' ? '' : STATUS_LABEL[e.status]}</span>
+    <span class="st ${e.session ? 'live' : e.status}">${e.session ? 'In progress' : e.status === 'planned' ? '' : STATUS_LABEL[e.status]}</span>
     ${meta ? `<span class="m">${h(meta)}</span>` : ''}
   </button>`;
 }
@@ -493,6 +500,8 @@ function planSheet(e) {
     <p class="muted small">${fmtDate(e.date)} ${e.start ? `${e.start}${endOf(e) && endOf(e) !== e.start ? '–' + endOf(e) : ''}` : ''}${cls ? ` · ${h(e.studioName)}` : e.minutes ? ` · ${e.minutes} min` : ''} · ${STATUS_LABEL[e.status] || h(e.status)}</p>
     ${friends.length ? `<p class="small">👥 ${friends.map(h).join(', ')}</p>` : ''}
     ${e.note ? `<p class="small">${h(e.note)}</p>` : ''}
+    ${e.kind === 'strength' && planned ? `<div class="actions"><button class="btn block" data-act="tr-open" data-id="${e.id}">${e.session ? '▶ Continue workout' : e.items?.length ? `🏋️ Open workout (${e.items.length} exercises)` : '🏋️ Set up workout'}</button></div>` : ''}
+    ${e.kind !== 'rest' ? bodyMap(itemPlanLoad(e), { small: true }) : ''}
     ${e.status === 'alt' ? `<p class="small">Alternative${chosen ? ` to ${fmtDate(chosen.date)} ${chosen.start}` : ''}. Only the chosen session counts.</p>
       <div class="actions"><button class="btn" data-act="alt-pick" data-id="${e.id}">Choose this one</button><button class="btn plain" data-act="remove" data-id="${e.id}">Remove</button></div>`
     : planned ? `<div class="actions">
@@ -573,8 +582,10 @@ function completeItem(e) {
     return checkIn(e);
   }
   if (e.kind === 'rest') { e.status = 'done'; save(); closeModal(); render(); return toast('Rest day ✓ Recovery is part of training.'); }
+  if (e.kind === 'strength' && (e.session || e.items?.length)) return openTracker(e.id);
   if (e.kind === 'strength') return modal(`<h3>${h(e.name)}</h3><p class="muted small">Which kind of workout was it?</p>
-    <div class="typegrid">${['upper', 'lower', 'full'].map(t => `<button class="typebtn" data-act="act-done" data-id="${e.id}" data-type="${t}"><span>${typeById(t).ico}</span>${typeById(t).short}</button>`).join('')}</div>`);
+    <div class="typegrid">${['upper', 'lower', 'full'].map(t => `<button class="typebtn" data-act="act-done" data-id="${e.id}" data-type="${t}"><span>${typeById(t).ico}</span>${typeById(t).short}</button>`).join('')}</div>
+    <div class="actions"><button class="btn plain block" data-act="tr-open" data-id="${e.id}">🏋️ Log sets in the tracker instead</button></div>`);
   logActivity(e, KINDS[e.kind]?.type || 'other');
 }
 function logActivity(e, type) {
@@ -598,6 +609,204 @@ function removePlan(e) {
   S.agenda = S.agenda.filter(a => a.id !== e.id); S.activities = S.activities.filter(a => a.id !== e.id);
   save(); closeModal(); render(); toast(next ? `Removed · ${fmtDate(next.date)} ${next.start} is now planned` : 'Removed');
 }
+
+// ---------- body map: muscle load drawn on a simple front and back figure ----------
+// Shapes per muscle group: [muscle, 'front'|'back', ellipses as [cx, cy, rx, ry]].
+const BODY = [
+  ['shoulders', 'front', [[30, 40, 8, 7], [70, 40, 8, 7]]], ['chest', 'front', [[42, 49, 8, 7], [58, 49, 8, 7]]],
+  ['biceps', 'front', [[23, 58, 5, 10], [77, 58, 5, 10]]], ['forearms', 'front', [[19, 82, 4.5, 11], [81, 82, 4.5, 11]]],
+  ['abs', 'front', [[50, 72, 6, 15]]], ['obliques', 'front', [[39, 74, 4, 12], [61, 74, 4, 12]]],
+  ['quads', 'front', [[42, 120, 7.5, 20], [58, 120, 7.5, 20]]],
+  ['traps', 'back', [[50, 33, 13, 6]]], ['shoulders', 'back', [[30, 40, 8, 7], [70, 40, 8, 7]]],
+  ['lats', 'back', [[41, 55, 9, 13], [59, 55, 9, 13]]], ['triceps', 'back', [[23, 58, 5, 10], [77, 58, 5, 10]]],
+  ['forearms', 'back', [[19, 82, 4.5, 11], [81, 82, 4.5, 11]]], ['lowerback', 'back', [[50, 78, 7, 9]]],
+  ['glutes', 'back', [[43, 97, 8, 8], [57, 97, 8, 8]]], ['hamstrings', 'back', [[42, 124, 7, 17], [58, 124, 7, 17]]],
+  ['calves', 'back', [[42, 160, 5.5, 13], [58, 160, 5.5, 13]]],
+];
+const NEUTRAL = { front: [[50, 14, 9, 10], [42, 160, 5, 14], [58, 160, 5, 14], [17, 97, 3.5, 4], [83, 97, 3.5, 4]], back: [[50, 14, 9, 10], [17, 97, 3.5, 4], [83, 97, 3.5, 4]] };
+const LEVEL_NAME = ['none', 'light', 'moderate', 'high'];
+const ell = ([cx, cy, rx, ry], cls, title = '') => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" class="${cls}">${title}</ellipse>`;
+function bodyMap(load, { small = false, caption = '', floor = 6 } = {}) {
+  const lv = muscleLevels(load, floor);
+  const fig = side => `<svg viewBox="0 0 100 178" class="fig" role="img" aria-label="${side} view">
+    ${NEUTRAL[side].map(e => ell(e, 'mz')).join('')}
+    ${BODY.filter(b => b[1] === side).map(([m, , shapes]) => shapes.map(e => ell(e, `mz l${lv[m] || 0}`, `<title>${muscleLabel(m)}: ${LEVEL_NAME[lv[m] || 0]}</title>`)).join('')).join('')}
+    <text x="50" y="176" text-anchor="middle">${side === 'front' ? 'Front' : 'Back'}</text></svg>`;
+  const top = Object.entries(load).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, small ? 3 : 4).map(([m]) => muscleLabel(m));
+  return `<div class="bodymap ${small ? 'small' : ''}"><div class="figs">${fig('front')}${fig('back')}</div>
+    <div class="bm-side">${caption}<div class="small">${top.length ? `Most: <b>${top.join(', ')}</b>` : '<span class="muted">No muscle load yet</span>'}</div>
+      <div class="legend small muted"><i class="mz l1"></i>light <i class="mz l2"></i>moderate <i class="mz l3"></i>high</div>
+      <div class="tiny muted">Indicative, not a medical assessment.</div></div></div>`;
+}
+
+// A class's muscle profile (from class info), for planned and logged classes.
+const profileOf = e => {
+  if (!e.classId) return null;
+  const ci = classInfo(schedule.classes.find(x => x.id === e.classId) || { name: e.name, brand: '', tags: [] });
+  return ci?.muscles ? { muscles: ci.muscles, intensity: ci.intensity } : null;
+};
+// One planned item's load, by the same rules as the week map.
+const itemPlanLoad = e => weekLoad({ days: [e.date], profileOf, ...(e.kind ? { activities: [{ ...e, status: 'planned' }] } : { agenda: [{ ...e, status: 'planned' }] }) }).planned;
+
+let mapMode = 'week'; // 'week' = done + still planned, 'done' = done only
+function weekMapHtml(days) {
+  const w = weekLoad({ agenda: S.agenda, activities: S.activities, log: S.log, days, profileOf });
+  const load = mapMode === 'done' ? w.done : sumLoads([w.done, w.planned]);
+  const seg = (v, l) => `<button class="seg ${mapMode === v ? 'on' : ''}" aria-pressed="${mapMode === v}" data-act="map-mode" data-id="${v}">${l}</button>`;
+  return `<div class="card">${bodyMap(load, { floor: 12, caption: `<div class="segrow">${seg('week', 'Whole week')}${seg('done', 'Done so far')}</div>` })}</div>`;
+}
+
+// ---------- tracker: set up, then log a strength workout (inside the Planner) ----------
+let tracker = null; // { id: activity id, picker: { q, eq } }
+let trTimer = null;
+const EQUIPMENT = ['dumbbell', 'barbell', 'machine', 'cable', 'bench', 'bodyweight'];
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const allExercises = () => [...S.customExercises, ...library];
+const toItem = x => ({ exId: x.id || x.exId, name: x.name, equipment: x.equipment, primary: [...(x.primary || [])], secondary: [...(x.secondary || [])],
+  impact: x.impact || 1, sets: typeof x.sets === 'number' ? x.sets : 3, reps: x.reps || '8–12', rest: x.rest || 90 });
+const trAct = () => S.activities.find(a => a.id === tracker?.id);
+const mmss = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+function openTracker(id) { tracker = { id }; tab = 'agenda'; closeModal(); render(); window.scrollTo(0, 0); }
+function newWorkout() {
+  const a = { id: uid(), kind: 'strength', name: 'Strength workout', date: todayYmd(), start: nowHm(), status: 'planned', friends: [], items: [] };
+  S.activities.push(a); save(); openTracker(a.id);
+}
+
+function renderTracker() {
+  const a = trAct();
+  if (!a) { tracker = null; return renderAgenda(); }
+  a.items = a.items || [];
+  clearInterval(trTimer);
+  const head = `<div class="weeknav"><button class="btn sm plain" data-act="tr-back">‹ Planner</button>
+    <div class="grow"><b>${h(a.name)}</b><span class="small muted">${fmtDate(a.date)}${a.start ? ' ' + a.start : ''}${a.minutes ? ` · ${a.minutes} min` : ''}</span></div>
+    ${a.session ? `<b id="tr-clock" class="clockface">0:00</b>` : '<span style="width:40px"></span>'}</div>`;
+  if (a.session) return renderRun(a, head);
+  $('#view').innerHTML = `${head}
+    <div class="card">${bodyMap(workoutLoad(a.items), { caption: '<b class="small">This workout</b>' })}</div>
+    ${a.items.map((it, i) => `<div class="card ex">
+      <div class="row"><div class="grow"><div class="name">${h(it.name)}</div><div class="small muted">${h(cap(it.equipment || ''))} · ${it.primary.map(muscleLabel).join(', ')}</div></div>
+        <button class="btn sm plain" data-act="tr-up" data-id="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button>
+        <button class="btn sm plain" data-act="tr-down" data-id="${i}" aria-label="Move down" ${i < a.items.length - 1 ? '' : 'disabled'}>↓</button>
+        <button class="btn sm plain" data-act="tr-del" data-id="${i}" aria-label="Remove ${h(it.name)}">✕</button></div>
+      <div class="exrow"><span>Sets</span><button class="btn sm plain" data-act="tr-sets" data-id="${i}" data-d="-1" aria-label="Fewer sets">−</button><b>${it.sets}</b><button class="btn sm plain" data-act="tr-sets" data-id="${i}" data-d="1" aria-label="More sets">＋</button>
+        <span>Reps</span><input data-trreps="${i}" value="${h(it.reps)}" aria-label="Reps" maxlength="7">
+        <select data-trrest="${i}" aria-label="Rest">${[30, 45, 60, 90, 120, 180].map(r => `<option value="${r}" ${r === +it.rest ? 'selected' : ''}>${r}s rest</option>`).join('')}</select></div>
+    </div>`).join('') || `<div class="empty">Add exercises, or start from a template.</div>`}
+    <div class="actions"><button class="btn ghost grow" data-act="tr-pick">＋ Exercise</button><button class="btn plain grow" data-act="tr-templates">Templates</button></div>
+    ${a.items.length ? `<div class="actions"><button class="btn plain grow" data-act="tr-save-tpl">Save as template</button></div>
+      <div class="actions"><button class="btn block" data-act="tr-start">▶ Start workout</button></div>` : ''}`;
+}
+
+// Prefill a set: your last logged values for this exercise, else the low end of the target reps.
+function lastSets(name) {
+  const l = [...S.log].filter(x => x.exercises?.some(e => e.name === name)).sort((x, y) => byTime(y, x))[0];
+  return l?.exercises.find(e => e.name === name).sets.filter(s => s.done) || [];
+}
+function startWorkout(a) {
+  a.session = { startedAt: new Date().toISOString(), sets: a.items.map(it => {
+    const prev = lastSets(it.name), reps = parseInt(it.reps, 10) || '';
+    return Array.from({ length: it.sets }, (_, i) => ({ kg: (prev[i] || prev.at(-1))?.kg ?? '', reps: (prev[i] || prev.at(-1))?.reps ?? reps, done: false }));
+  }) };
+  save(); renderTracker();
+}
+
+let restUntil = 0;
+function renderRun(a, head) {
+  const ss = a.session.sets;
+  $('#view').innerHTML = `${head}
+    <div id="tr-rest" class="restbar" hidden></div>
+    ${a.items.map((it, i) => `<div class="card ex">
+      <div class="row between"><div class="name">${h(it.name)}</div><span class="small muted">${it.sets} × ${h(it.reps)}</span></div>
+      ${(ss[i] || []).map((st, j) => `<div class="setrow ${st.done ? 'done' : ''}"><span class="muted">${j + 1}</span>
+        <input data-set="${i}.${j}" data-f="kg" type="number" inputmode="decimal" step="0.5" min="0" value="${st.kg}" aria-label="Set ${j + 1} kg"><span class="muted">kg ×</span>
+        <input data-set="${i}.${j}" data-f="reps" type="number" inputmode="numeric" min="0" value="${st.reps}" aria-label="Set ${j + 1} reps">
+        <button class="tick" data-act="set-done" data-id="${i}.${j}" aria-pressed="${st.done}" aria-label="Set ${j + 1} done">✓</button></div>`).join('')}
+      <div class="actions"><button class="btn sm plain" data-act="set-add" data-id="${i}">＋ Set</button>${(ss[i] || []).length ? `<button class="btn sm plain" data-act="set-del" data-id="${i}">− Set</button>` : ''}</div>
+    </div>`).join('')}
+    <div class="actions"><button class="btn block" data-act="tr-finish">Finish workout</button></div>
+    <div class="actions"><button class="btn plain block" data-act="tr-discard">Discard workout</button></div>`;
+  const tick = () => {
+    const c = $('#tr-clock'), r = $('#tr-rest');
+    if (!c) return clearInterval(trTimer);
+    c.textContent = mmss((Date.now() - Date.parse(a.session.startedAt)) / 1000);
+    const left = (restUntil - Date.now()) / 1000;
+    r.hidden = left <= 0;
+    if (left > 0) r.innerHTML = `Rest <b>${mmss(left)}</b> <button class="btn sm plain" data-act="rest-skip">Skip</button>`;
+  };
+  tick(); trTimer = setInterval(tick, 1000);
+}
+
+function finishSheet(a) {
+  const min = Math.max(1, Math.round((Date.now() - Date.parse(a.session.startedAt)) / 60000));
+  modal(`<h3>Finish ${h(a.name)}</h3>
+    <label>Duration (minutes)</label><input id="fin-min" type="number" inputmode="numeric" min="1" max="600" value="${Math.min(min, 600)}">
+    <label>Note (optional)</label><textarea id="fin-note" rows="2" maxlength="300" placeholder="How did it go?"></textarea>
+    <div class="actions"><button class="btn block" data-act="tr-save">Save workout</button></div>`);
+}
+function saveWorkout(a) {
+  // The log entry is a snapshot: exercise names, muscles and sets as done today.
+  const exercises = a.items.map((it, i) => ({ exId: it.exId, name: it.name, equipment: it.equipment, primary: it.primary, secondary: it.secondary, impact: it.impact,
+    sets: (a.session.sets[i] || []).map(s => ({ kg: s.kg === '' ? null : +s.kg, reps: s.reps === '' ? null : +s.reps, done: !!s.done })) }));
+  const minutes = +$('#fin-min').value || null, note = $('#fin-note').value.trim();
+  const date = a.date > todayYmd() ? todayYmd() : a.date, start = a.start || new Date(a.session.startedAt).toTimeString().slice(0, 5);
+  const type = dominantType(workoutLoad(exercises));
+  a.status = 'done'; a.date = date; delete a.session;
+  const l = logWorkout({ date, start, name: a.name, type, studio: '', studioName: '', friends: a.friends || [], activityId: a.id,
+    ...(minutes ? { minutes } : {}), exercises, ...(note ? { note } : {}) });
+  tracker = null; clearInterval(trTimer); closeModal(); render();
+  const done = exercises.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
+  toast(`Logged ${a.name} · ${done} sets · ${typeById(type).label}`, [{ label: 'Edit', act: 'log-edit', id: l.id }]);
+  checkNewBadges();
+}
+
+// Library picker: search + equipment filter; tap to add (the sheet stays open to add more).
+function pickerSheet() {
+  const pk = tracker.picker || (tracker.picker = { q: '', eq: '' }), a = trAct(), q = pk.q.toLowerCase();
+  const list = allExercises().filter(x => (!pk.eq || (pk.eq === 'mine' ? x.custom : x.equipment === pk.eq))
+    && (!q || x.name.toLowerCase().includes(q) || [...x.primary, ...x.secondary].some(m => muscleLabel(m).toLowerCase().includes(q))));
+  const added = new Set(a.items.map(i => i.exId));
+  const chip = (v, l) => `<button class="chip ${pk.eq === v ? 'on' : ''}" data-act="pk-eq" data-id="${v}">${l}</button>`;
+  modal(`<h3>Add exercise</h3>
+    <input id="pk-q" type="search" placeholder="Search, e.g. press, chest, legs" value="${h(pk.q)}" autocomplete="off">
+    <div class="chips" style="margin-top:8px">${chip('', 'All')}${EQUIPMENT.map(e => chip(e, cap(e))).join('')}${S.customExercises.length ? chip('mine', 'Mine') : ''}</div>
+    <div id="pk-list">${list.map(x => `<button class="prow pick act" data-act="pk-add" data-id="${h(x.id)}">
+      <span class="t">${added.has(x.id) ? '✓' : '＋'}</span><span class="n">${h(x.name)}</span><span class="st"></span>
+      <span class="m">${h(cap(x.equipment))} · ${x.primary.map(muscleLabel).join(', ')}${x.secondary.length ? ` (+ ${x.secondary.map(muscleLabel).join(', ')})` : ''}</span></button>`).join('') || `<div class="empty">No match.</div>`}</div>
+    <div class="actions"><button class="btn ghost block" data-act="cx-new">＋ New exercise</button></div>`, () => {
+    const inp = $('#pk-q'); inp.oninput = () => { pk.q = inp.value; const pos = inp.selectionStart; pickerSheet(); const n = $('#pk-q'); n.focus(); n.setSelectionRange(pos, pos); };
+  });
+}
+
+// Custom exercise: name, equipment, muscles (needed for the body map and recovery), impact.
+let cxForm = null;
+function customSheet() {
+  cxForm = cxForm || { primary: [], secondary: [], impact: 2, equipment: 'dumbbell' };
+  const f = cxForm, chips = (key) => MUSCLES.map(m => `<button class="chip ${f[key].includes(m.id) ? 'on' : ''}" data-act="cx-m" data-id="${m.id}" data-k="${key}">${m.label}</button>`).join('');
+  modal(`<h3>New exercise</h3>
+    <label>Name</label><input id="cx-name" maxlength="50" value="${h(f.name || '')}" placeholder="e.g. Cable kickback">
+    <label>Equipment</label><select id="cx-eq">${[...EQUIPMENT, 'band', 'kettlebell', 'other'].map(e => `<option value="${e}" ${e === f.equipment ? 'selected' : ''}>${cap(e)}</option>`).join('')}</select>
+    <label>Main muscles</label><div class="chipwrap">${chips('primary')}</div>
+    <label>Also works (optional)</label><div class="chipwrap">${chips('secondary')}</div>
+    <label>Effort per set</label><div class="segrow">${[[1, 'Light'], [2, 'Medium'], [3, 'Heavy']].map(([v, l]) => `<button class="seg ${f.impact === v ? 'on' : ''}" data-act="cx-imp" data-id="${v}">${l}</button>`).join('')}</div>
+    <div class="actions"><button class="btn block" data-act="cx-save">Save and add</button></div>`);
+}
+const keepCx = () => { if ($('#cx-name')) { cxForm.name = $('#cx-name').value; cxForm.equipment = $('#cx-eq').value; } };
+
+function templatesSheet() {
+  modal(`<h3>Templates</h3>
+    ${S.templates.length ? S.templates.map(t => `<div class="alt-row"><span class="grow"><b>${h(t.name)}</b><br><span class="small muted">${t.exercises.length} exercises · ${h(t.exercises.slice(0, 3).map(e => e.name).join(', '))}</span></span>
+      <button class="btn sm" data-act="tpl-use" data-id="${t.id}">Use</button>
+      <button class="btn sm plain" data-act="tpl-rename" data-id="${t.id}" aria-label="Rename ${h(t.name)}">✎</button>
+      <button class="btn sm plain" data-act="tpl-copy" data-id="${t.id}" aria-label="Duplicate ${h(t.name)}">⧉</button>
+      <button class="btn sm plain" data-act="tpl-del" data-id="${t.id}" aria-label="Delete ${h(t.name)}">✕</button></div>`).join('')
+      : `<p class="muted">No templates yet. Set up a workout and tap “Save as template”.</p>`}
+    <p class="small muted">Using a template copies it into this workout, so changes here don’t touch the template. To update a template, save again under the same name.</p>`);
+}
+
+// Sets of a logged workout, read-only (shown when editing it).
+const setsSummaryHtml = l => `<div class="card small">${l.exercises.map(e => `<div><b>${h(e.name)}</b> <span class="muted">${(e.sets || []).filter(s => s.done).map(s => `${s.kg ?? '–'}×${s.reps ?? '–'}`).join(', ') || 'no sets ticked'}</span></div>`).join('')}
+  ${l.note ? `<div class="muted" style="margin-top:4px">“${h(l.note)}”</div>` : ''}</div>`;
 
 function calendarSheet(e) {
   const emails = e.friends.map(id => S.friends.find(f => f.id === id)?.email).filter(Boolean);
@@ -938,7 +1147,8 @@ function openLogForm(existing) {
     : { editId: null, type: '', note: '', friends: [], minutes: null, showTime: false };
   const l = existing || {};
   modal(`<h3>${existing ? 'Edit workout' : 'Log a workout'}</h3>
-    ${existing?.classId ? `<p class="small muted">${h(existing.name)}</p>` : ''}
+    ${existing?.classId || existing?.exercises ? `<p class="small muted">${h(existing.name)}</p>` : ''}
+    ${existing?.exercises?.length ? setsSummaryHtml(existing) : ''}
     <div class="typegrid" role="radiogroup" aria-label="Workout type">${WORKOUT_TYPES.map(t => `<button class="typebtn" role="radio" aria-checked="false" data-act="lf-type" data-id="${t.id}"><span>${t.ico}</span>${t.short}</button>`).join('')}</div>
     <div id="lf-other" hidden><input id="lf-note" placeholder="What was it? (optional)" maxlength="60" value="${h(logForm.note)}"></div>
     <div class="lf-row">
@@ -1172,6 +1382,14 @@ document.querySelector('.tabbar').addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { S.prefs.q = t.value; save(); renderResults(); }
+  else if (t.dataset.set) {
+    // Typing a weight or reps also fills the later sets of this exercise that aren't ticked yet.
+    const [i, j] = t.dataset.set.split('.').map(Number), f = t.dataset.f, sets = trAct().session.sets[i];
+    sets[j][f] = t.value;
+    sets.forEach((x, k) => { if (k > j && !x.done) { x[f] = t.value; const inp = document.querySelector(`[data-set="${i}.${k}"][data-f="${f}"]`); if (inp) inp.value = t.value; } });
+    save();
+  }
+  else if (t.dataset.trreps) { trAct().items[t.dataset.trreps].reps = t.value.trim(); save(); }
   else if (t.id === 'lf-min' && logForm) { const m = parseInt(t.value, 10); logForm.minutes = m > 0 ? m : null; syncLogForm(); }
   else if (t.dataset.reward) { const r = S.rewards.find(x => x.at === +t.dataset.reward); if (r && !r.receivedAt) { r.text = t.value; save(); } }
 });
@@ -1179,7 +1397,8 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   const tr = S.prefs.train;
-  if (t.id === 'goal') { S.prefs.weeklyGoal = +t.value; save(); toast('Goal saved'); }
+  if (t.dataset.trrest) { trAct().items[t.dataset.trrest].rest = +t.value; save(); }
+  else if (t.id === 'goal') { S.prefs.weeklyGoal = +t.value; save(); toast('Goal saved'); }
   else if ((t.id === 'tr-from' || t.id === 'tr-to') && t.value) { tr[t.id === 'tr-from' ? 'from' : 'to'] = t.value; save(); toast('Saved'); }
   else if (t.dataset.trday) {
     const d = t.dataset.trday;
@@ -1284,6 +1503,61 @@ document.addEventListener('click', async e => {
     case 'cancel': setStatus(planEntry(id), 'cancelled'); break;
     case 'restore': setStatus(planEntry(id), 'planned'); break;
     case 'act-done': logActivity(planEntry(id), el.dataset.type); break;
+    case 'map-mode': mapMode = id; renderAgenda(); break;
+    case 'new-workout': newWorkout(); break;
+    case 'tr-open': openTracker(id); break;
+    case 'tr-back': tracker = null; clearInterval(trTimer); renderAgenda(); window.scrollTo(0, 0); break;
+    case 'tr-up': case 'tr-down': { const it = trAct().items, i = +id, j = act === 'tr-up' ? i - 1 : i + 1; [it[i], it[j]] = [it[j], it[i]]; save(); renderTracker(); break; }
+    case 'tr-del': trAct().items.splice(+id, 1); save(); renderTracker(); break;
+    case 'tr-sets': { const it = trAct().items[+id]; it.sets = Math.min(10, Math.max(1, it.sets + +el.dataset.d)); save(); renderTracker(); break; }
+    case 'tr-pick': pickerSheet(); break;
+    case 'pk-eq': tracker.picker.eq = id; pickerSheet(); break;
+    case 'pk-add': { const x = allExercises().find(e => e.id === id); trAct().items.push(toItem(x)); save(); renderTracker(); pickerSheet(); toast(`Added ${x.name}`); break; }
+    case 'cx-new': cxForm = null; customSheet(); break;
+    case 'cx-m': { keepCx(); const k = el.dataset.k; cxForm[k] = toggle(cxForm[k], id); customSheet(); break; }
+    case 'cx-imp': keepCx(); cxForm.impact = +id; customSheet(); break;
+    case 'cx-save': {
+      keepCx(); const f = cxForm;
+      if (!f.name?.trim()) return toast('Give it a name');
+      if (!f.primary.length) return toast('Pick at least one main muscle');
+      const x = { id: 'c' + uid(), name: f.name.trim(), equipment: f.equipment, primary: f.primary, secondary: f.secondary.filter(m => !f.primary.includes(m)), sets: 3, reps: '8–12', rest: 90, impact: f.impact, custom: true };
+      S.customExercises.push(x); trAct().items.push(toItem(x)); save(); cxForm = null; closeModal(); renderTracker(); toast(`Added ${x.name}`); break;
+    }
+    case 'tr-templates': templatesSheet(); break;
+    case 'tpl-use': {
+      const t = S.templates.find(x => x.id === id), a = trAct();
+      a.items = t.exercises.map(toItem); if (a.name === 'Strength workout') a.name = t.name;
+      save(); closeModal(); renderTracker(); toast(`Loaded ${t.name}`); break;
+    }
+    case 'tpl-rename': { const t = S.templates.find(x => x.id === id), n = prompt('Template name', t.name)?.trim(); if (n) { t.name = n; save(); templatesSheet(); } break; }
+    case 'tpl-copy': { const t = S.templates.find(x => x.id === id); S.templates.push({ id: uid(), name: `${t.name} (copy)`, exercises: t.exercises.map(toItem) }); save(); templatesSheet(); break; }
+    case 'tpl-del': { const t = S.templates.find(x => x.id === id); if (confirm(`Delete template “${t.name}”? Logged workouts are not affected.`)) { S.templates = S.templates.filter(x => x.id !== id); save(); templatesSheet(); } break; }
+    case 'tr-save-tpl': {
+      const a = trAct(), n = prompt('Template name', a.name === 'Strength workout' ? '' : a.name)?.trim();
+      if (!n) break;
+      const same = S.templates.find(t => t.name.toLowerCase() === n.toLowerCase());
+      if (same && !confirm(`Replace template “${same.name}”?`)) break;
+      if (same) same.exercises = a.items.map(toItem); else S.templates.push({ id: uid(), name: n, exercises: a.items.map(toItem) });
+      if (a.name === 'Strength workout') a.name = n;
+      save(); renderTracker(); toast(same ? `Template “${n}” updated` : `Saved template “${n}”`); break;
+    }
+    case 'tr-start': startWorkout(trAct()); break;
+    case 'set-done': {
+      const [i, j] = id.split('.'), a = trAct(), st = a.session.sets[i][j];
+      st.done = !st.done; save();
+      if (st.done) restUntil = Date.now() + (a.items[i].rest || 0) * 1000;
+      el.setAttribute('aria-pressed', st.done); el.closest('.setrow').classList.toggle('done', st.done); break;
+    }
+    case 'set-add': { const ss = trAct().session.sets[+id], last = ss.at(-1); ss.push({ kg: last?.kg ?? '', reps: last?.reps ?? '', done: false }); save(); renderTracker(); break; }
+    case 'set-del': trAct().session.sets[+id].pop(); save(); renderTracker(); break;
+    case 'rest-skip': restUntil = 0; $('#tr-rest').hidden = true; break;
+    case 'tr-finish': {
+      const a = trAct(), done = a.session.sets.flat().filter(s => s.done).length;
+      if (!done && !confirm('No sets ticked yet. Finish anyway?')) break;
+      finishSheet(a); break;
+    }
+    case 'tr-save': saveWorkout(trAct()); break;
+    case 'tr-discard': { const a = trAct(); if (confirm('Discard the sets logged in this workout? The planned workout stays.')) { delete a.session; save(); renderTracker(); } break; }
     case 'week': { const d = parseYmd(weekDays(plannerWeek || todayYmd())[0]); d.setDate(d.getDate() + +id); plannerWeek = id === '0' ? null : ymd(d); renderAgenda(); break; }
     case 'plan-open': planSheet(planEntry(id)); break;
     case 'plan-add': showAllClasses = false; addSheet(el.dataset.date); break;
