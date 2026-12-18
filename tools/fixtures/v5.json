@@ -1,0 +1,285 @@
+{
+ "prefs": {
+  "studios": [
+   "mitte",
+   "friedrichshain"
+  ],
+  "plan": "kurs",
+  "day": "4",
+  "tod": "evening",
+  "q": "pump",
+  "weeklyGoal": 3,
+  "days": [
+   4,
+   6
+  ],
+  "tods": [
+   "evening"
+  ],
+  "plans": [
+   "kurs"
+  ],
+  "allStudios": false,
+  "train": {
+   "tod": "day",
+   "from": "08:00",
+   "to": "16:00",
+   "days": {
+    "2": {
+     "from": "09:00",
+     "to": "15:00"
+    },
+    "3": {
+     "off": true
+    },
+    "6": {
+     "any": true
+    }
+   },
+   "priority": {
+    "name": "BODYPUMP",
+    "times": [
+     "10:00",
+     "11:00",
+     "12:00",
+     "13:00"
+    ]
+   }
+  }
+ },
+ "agenda": [
+  {
+   "id": "mvhytd6pz9slf",
+   "classId": "mitte-kurs-3-1800-bodypump",
+   "name": "BODYPUMP",
+   "studio": "mitte",
+   "studioName": "Mitte",
+   "plan": "kurs",
+   "date": "2026-10-21",
+   "start": "18:00",
+   "end": "18:50",
+   "friends": [
+    "mvhyu0a1b2c3d"
+   ],
+   "status": "done"
+  },
+  {
+   "id": "mvhyv8q7r6s5t",
+   "classId": "mitte-team-4-1730-bauch",
+   "name": "BAUCH",
+   "studio": "mitte",
+   "studioName": "Mitte",
+   "plan": "team",
+   "date": "2026-10-23",
+   "start": "17:30",
+   "end": "17:50",
+   "friends": [],
+   "status": "planned"
+  },
+  {
+   "id": "mvhyw1x2y3z4a",
+   "classId": "friedrichshain-kurs-2-1900-bodyattack",
+   "name": "BODYATTACK",
+   "studio": "friedrichshain",
+   "studioName": "Friedrichshain",
+   "plan": "kurs",
+   "date": "2026-10-20",
+   "start": "19:00",
+   "end": "19:50",
+   "friends": [],
+   "status": "missed"
+  },
+  {
+   "id": "mvqp2a3b4c5d6",
+   "classId": "mitte-kurs-2-1600-bodypump",
+   "name": "BODYPUMP",
+   "studio": "mitte",
+   "studioName": "Mitte",
+   "plan": "kurs",
+   "date": "2026-11-03",
+   "start": "16:00",
+   "end": "16:50",
+   "friends": [
+    "mvqp1k2m3n4o5"
+   ],
+   "status": "planned"
+  },
+  {
+   "id": "mx1alt0chosen",
+   "classId": "mitte-kurs-1-1200-bodypump",
+   "name": "BODYPUMP",
+   "studio": "mitte",
+   "studioName": "Mitte",
+   "plan": "kurs",
+   "date": "2026-12-21",
+   "start": "12:00",
+   "end": "12:50",
+   "friends": [],
+   "status": "planned",
+   "alt": "mx1alt0chosen"
+  },
+  {
+   "id": "mx1alt1other",
+   "classId": "mitte-kurs-6-1300-bodypump",
+   "name": "BODYPUMP",
+   "studio": "mitte",
+   "studioName": "Mitte",
+   "plan": "kurs",
+   "date": "2026-12-26",
+   "start": "13:00",
+   "end": "13:50",
+   "friends": [],
+   "status": "alt",
+   "alt": "mx1alt0chosen"
+  },
+  {
+   "id": "mx1cancel001",
+   "classId": "mitte-kurs-4-0900-bodypump",
+   "name": "BODYPUMP",
+   "studio": "mitte",
+   "studioName": "Mitte",
+   "plan": "kurs",
+   "date": "2026-12-17",
+   "start": "09:00",
+   "end": "09:50",
+   "friends": [],
+   "status": "cancelled"
+  }
+ ],
+ "friends": [
+  {
+   "id": "mvhyu0a1b2c3d",
+   "name": "Alex",
+   "phone": "0151 2345678",
+   "email": "alex@example.com"
+  },
+  {
+   "id": "mvqp1k2m3n4o5",
+   "name": "Sam",
+   "phone": "",
+   "email": ""
+  }
+ ],
+ "log": [
+  {
+   "id": "mvhyx5b6c7d8e",
+   "date": "2026-10-21",
+   "start": "18:00",
+   "name": "BODYPUMP",
+   "studio": "mitte",
+   "studioName": "Mitte",
+   "classId": "mitte-kurs-3-1800-bodypump",
+   "friends": [
+    "mvhyu0a1b2c3d"
+   ],
+   "type": "full",
+   "minutes": 50
+  },
+  {
+   "id": "mvhyy9f0g1h2i",
+   "date": "2026-10-19",
+   "name": "Free weights",
+   "studio": "",
+   "studioName": "",
+   "friends": []
+  },
+  {
+   "id": "mvhz0a1b2c3d4",
+   "date": "2026-10-22",
+   "start": "18:30",
+   "name": "Run in the park",
+   "type": "other",
+   "typeNote": "Run in the park",
+   "minutes": 35,
+   "studio": "",
+   "studioName": "",
+   "friends": [
+    "mvhyu0a1b2c3d"
+   ]
+  },
+  {
+   "id": "mx1log0mob01",
+   "date": "2026-12-16",
+   "name": "Stretching",
+   "type": "yoga",
+   "minutes": 20,
+   "studio": "",
+   "studioName": "",
+   "friends": [],
+   "activityId": "mx1act0mob01"
+  }
+ ],
+ "nameFixes": {
+  "FULLBODY ?ORKOUT": "FULLBODY WORKOUT"
+ },
+ "schedule": null,
+ "lastSync": "2026-10-22T09:10:00.000Z",
+ "badgeCount": 2,
+ "schemaVersion": 5,
+ "rewards": [
+  {
+   "at": 2,
+   "text": "New water bottle",
+   "receivedAt": "2026-10-22T19:00:00.000Z"
+  },
+  {
+   "at": 5,
+   "text": "Massage",
+   "receivedAt": null
+  },
+  {
+   "at": 10,
+   "text": "",
+   "receivedAt": null
+  }
+ ],
+ "badgesSeen": [
+  "workouts-1",
+  "friend"
+ ],
+ "me": {
+  "name": "Chris",
+  "phone": "0170 9876543",
+  "asked": true
+ },
+ "activities": [
+  {
+   "id": "mx1act0str01",
+   "kind": "strength",
+   "name": "Upper body weights",
+   "date": "2026-12-22",
+   "start": "10:00",
+   "minutes": 60,
+   "status": "planned",
+   "friends": []
+  },
+  {
+   "id": "mx1act0rest1",
+   "kind": "rest",
+   "name": "Rest day",
+   "date": "2026-12-23",
+   "status": "planned",
+   "friends": []
+  },
+  {
+   "id": "mx1act0card1",
+   "kind": "cardio",
+   "name": "Run",
+   "date": "2026-12-15",
+   "start": "08:00",
+   "minutes": 30,
+   "status": "cancelled",
+   "friends": [],
+   "note": "Too icy"
+  },
+  {
+   "id": "mx1act0mob01",
+   "kind": "mobility",
+   "name": "Stretching",
+   "date": "2026-12-16",
+   "minutes": 20,
+   "status": "done",
+   "friends": []
+  }
+ ]
+}

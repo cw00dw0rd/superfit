@@ -7,7 +7,7 @@
 // Environment-neutral (browser + Node tests): pass in a Storage-like object.
 
 export const STORAGE_KEY = 'sfp.v1';
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const DEFAULTS = {
   prefs: { studios: [], plan: 'all', day: 'all', tod: 'all', q: '', weeklyGoal: 2, days: [], tods: [], plans: [], allStudios: false },
@@ -15,7 +15,12 @@ export const DEFAULTS = {
   rewards: [{ at: 2, text: '', receivedAt: null }, { at: 5, text: '', receivedAt: null }, { at: 10, text: '', receivedAt: null }],
   badgesSeen: null,
   me: { name: '', phone: '', asked: false },
+  activities: [],
 };
+
+// Training times (prefs.train): when you like to train and when you're free. They only rank suggestions.
+// days[1-7] overrides the usual window: {from,to} | {off:true} | {any:true}.
+export const trainDefaults = () => ({ tod: 'day', from: '08:00', to: '16:00', days: {}, priority: { name: 'BODYPUMP', times: ['10:00', '11:00', '12:00', '13:00'] } });
 
 // MIGRATIONS[n] upgrades data from version n-1 to n. Append only; never edit a released one.
 const MIGRATIONS = {
@@ -41,6 +46,10 @@ const MIGRATIONS = {
   }),
   // v4 (2026-10-27): me = your own name/phone, sent in invite links; asked = the name prompt was shown.
   4: s => ({ ...s, me: isObj(s.me) ? s.me : { ...DEFAULTS.me } }),
+  // v5 (2026-12-18): Planner. activities = non-class plans {id, kind, name, date, start?, minutes?, status};
+  // agenda entries may carry alt (alternative group; unchosen ones have status 'alt'); status may be 'cancelled';
+  // prefs.train = training times. normalize() fills the defaults.
+  5: s => ({ ...s, activities: arr(s.activities) }),
 };
 
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -51,7 +60,7 @@ export function normalize(s) {
   const out = { ...s };
   out.prefs = { ...DEFAULTS.prefs, ...(isObj(s.prefs) ? s.prefs : {}) };
   for (const k of ['studios', 'days', 'tods', 'plans']) out.prefs[k] = arr(out.prefs[k]);
-  for (const k of ['agenda', 'friends', 'log']) out[k] = arr(s[k]);
+  for (const k of ['agenda', 'friends', 'log', 'activities']) out[k] = arr(s[k]);
   out.nameFixes = isObj(s.nameFixes) ? s.nameFixes : {};
   if (!('schedule' in out)) out.schedule = null;
   if (!('lastSync' in out)) out.lastSync = null;
@@ -61,8 +70,12 @@ export function normalize(s) {
   out.rewards.sort((a, b) => a.at - b.at);
   if (!('badgesSeen' in out) || (out.badgesSeen !== null && !Array.isArray(out.badgesSeen))) out.badgesSeen = null;
   out.me = { ...DEFAULTS.me, ...(isObj(s.me) ? s.me : {}) };
+  const t = isObj(out.prefs.train) ? out.prefs.train : {}, td = trainDefaults();
+  out.prefs.train = { ...td, ...t, days: isObj(t.days) ? t.days : {}, priority: { ...td.priority, ...(isObj(t.priority) ? t.priority : {}) } };
+  if (!Array.isArray(out.prefs.train.priority.times)) out.prefs.train.priority.times = td.priority.times;
   out.agenda = out.agenda.map(e => ({ status: 'planned', ...e, friends: arr(e?.friends) }));
   out.log = out.log.map(l => ({ ...l, friends: arr(l?.friends) }));
+  out.activities = out.activities.map(a => ({ status: 'planned', ...a, friends: arr(a?.friends) }));
   return out;
 }
 

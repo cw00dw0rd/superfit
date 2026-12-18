@@ -273,3 +273,45 @@ button.badge-tile:active { transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) { .reward.ready .btn { animation: none; } }
 .qf:not([hidden]) { display: inline-flex; gap: 4px; align-items: center; }
 .qf input { width: 9em; padding: 4px 8px; margin: 0; }
+
+/* ---------- planner ---------- */
+.today-item { font-size: 14px; }
+.st { font-size: 11px; font-weight: 600; color: var(--muted); }
+.st.done { color: var(--ok); }
+.st.missed, .st.cancelled { color: var(--accent); }
+.weeknav { display: flex; align-items: center; gap: 6px; margin: 4px 0 10px; }
+.weeknav .grow { display: flex; flex-direction: column; text-align: center; }
+.pday { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 2px 8px 4px; margin-bottom: 6px; }
+.pday.today { border-color: var(--accent); }
+.pday.past { opacity: .8; }
+.pday-head { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.padd {
+  flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg);
+  color: var(--accent); font: inherit; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer;
+}
+.prow {
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 6px; width: 100%; text-align: left;
+  background: none; border: 0; border-left: 3px solid var(--accent); border-radius: 4px; padding: 6px 4px 6px 6px; margin: 2px 0 4px;
+  color: inherit; font: inherit; font-size: 14px; cursor: pointer;
+}
+.prow.team { border-left-color: var(--team); }
+.prow.act { border-left-color: var(--muted); }
+.prow.done { border-left-color: var(--ok); }
+.prow.missed .n, .prow.cancelled .n { text-decoration: line-through; color: var(--muted); }
+.prow.alt { border-left-style: dashed; opacity: .7; }
+.prow:hover, .prow:focus-visible { background: var(--bg); }
+.prow .t { font-variant-numeric: tabular-nums; font-weight: 700; }
+.prow .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .m { grid-column: 2 / -1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow.pick .m { white-space: normal; }
+.typegrid.kinds { grid-template-columns: repeat(5, 1fr); }
+.typegrid.kinds .typebtn { font-size: 11px; padding: 8px 2px; }
+h4 { margin: 16px 0 2px; }
+.alt-row { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.trday { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.trday > span:first-child { width: 34px; font-size: 13px; }
+.trday select { width: 7.5em; padding: 6px; }
+.trday input { flex: 1; min-width: 0; padding: 6px; }
+details summary { cursor: pointer; color: var(--accent); margin: 10px 0 4px; }
+#modal-body a:not(.btn) { color: var(--accent); }
+.weeknav { margin-top: 10px; }

@@ -8,7 +8,8 @@ track workouts. There's no backend: all data lives on the device.
 - **Dashboard (Classes tab)**: a snapshot (next planned class, week streak and best, weekly goal, next badge, "Did you go?" check-ins), quick actions (log a workout; one-tap plan of your usual class, else the next BODYPUMP, with Undo), and a grid of day cards for the next 7 days.
 - **Class search**: text search, studio chips ("My studios" from your picks or history, or all), multi-select day, time-of-day and Kurs/Team buttons. Each day card shows 6 classes with "+N more"; Today hides finished classes.
 - **Class details**: what the class is (Les Mills programs and common class types), intensity, what to bring, and a Google Maps route.
-- **Agenda**: pick one of the next four dates for a class; pending classes ask "Did you go?"; completed workouts are listed below, newest first.
+- **Planner** (was Agenda): a Mon–Sun week with ‹ › navigation. Add a class from the real timetable (ranked by your training times), or a strength, cardio, mobility or rest activity. Planned items can be skipped, cancelled, moved to another session or given alternative sessions (only the chosen one counts). Pending items ask "Did you go?"; all workouts are listed below, newest first.
+- **Training times** (Settings): daytime / evening / no preference, your usual free window, per-day exceptions and a priority class with its best start times (default BODYPUMP at 10, 11, 12, 13). They rank suggestions only; every class stays visible. Ranking lives in `www/js/plan.js` and is tested by `tools/test-plan.mjs`.
 - **Invites**: per-friend WhatsApp, SMS or email, plus the system share sheet. Calendar invites go through
   a Google Calendar link with your friends' emails pre-filled as guests (saving it sends real invites), or an `.ics` file.
 - **Friends**: added by hand (Friends tab) or by name while logging or inviting; editable.
@@ -57,7 +58,7 @@ The plan PDFs themselves live on Webflow's CDN, which *does* allow cross-origin 
 
 ## Your data is safe across updates
 
-Everything you record (agenda, friends, workouts, settings) stays on your phone and survives app updates:
+Everything you record (planner, friends, workouts, settings) stays on your phone and survives app updates:
 
 - Stored data carries a schema version; `www/js/store.js` upgrades older data step by step and never drops fields.
 - Before an upgrade, the original is copied to a backup key on the device; unreadable data is set aside, never overwritten.

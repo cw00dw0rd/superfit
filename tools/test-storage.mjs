@@ -87,6 +87,22 @@ check('v3 upgrade adds me', () => {
   assert.deepEqual(migrate({ ...v3, me: { name: 'Chris', extra: 1 } }).state.me, { name: 'Chris', phone: '', asked: false, extra: 1 });
 });
 
+// 4e. v4 -> v5: activities and training times added; agenda and log untouched.
+check('v4 upgrade adds activities and training times', () => {
+  const v4 = JSON.parse(fs.readFileSync(new URL('v4.json', dir)));
+  const s = migrate(v4).state;
+  assert.deepEqual(s.activities, []);
+  assert.deepEqual(s.prefs.train, { tod: 'day', from: '08:00', to: '16:00', days: {}, priority: { name: 'BODYPUMP', times: ['10:00', '11:00', '12:00', '13:00'] } });
+  assert.deepEqual(s.agenda, v4.agenda);
+  // A partial or newer train object keeps its own values and unknown fields.
+  const t = migrate({ ...v4, prefs: { ...v4.prefs, train: { to: '15:00', extra: 1, priority: { name: 'ZUMBA' } } } }).state.prefs.train;
+  assert.deepEqual([t.from, t.to, t.extra, t.priority.name, t.priority.times.length], ['08:00', '15:00', 1, 'ZUMBA', 4]);
+  // Defaults are fresh objects: changing one state's settings never leaks into another.
+  s.prefs.train.days[1] = { off: true }; s.prefs.train.priority.times.push('14:00');
+  assert.deepEqual(migrate(v4).state.prefs.train.days, {});
+  assert.equal(migrate(v4).state.prefs.train.priority.times.length, 4);
+});
+
 // 5. Unreadable data is quarantined, never overwritten.
 check('corrupt data is quarantined', () => {
   const st = memory({ [STORAGE_KEY]: '{"agenda": [ broken' });

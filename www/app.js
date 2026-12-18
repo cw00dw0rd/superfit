@@ -1,5 +1,6 @@
 import { syncSchedule, toClasses, diffSchedules } from './js/sync.js';
 import * as store from './js/store.js';
+import { weekDays, availability, rankClasses, fmtWindow, addMinutes, TOD_WINDOWS, isoDay, ymd, parseYmd } from './js/plan.js';
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
@@ -10,9 +11,6 @@ const DAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 const PLAN_LABEL = { kurs: 'Kursplan', team: 'Teamtraining' };
 const BRANDS = { LESMILLS: 'Les Mills', SUPERFIT: 'Superfit', TEAMTRAINING: 'Teamtraining', 'ZUMBA FITNESS': 'Zumba Fitness' };
 const brandLabel = b => BRANDS[b] || (b || '').toLowerCase().replace(/(^|\s)\S/g, m => m.toUpperCase());
-const isoDay = d => (d.getDay() + 6) % 7 + 1;
-const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const fmtDate = s => { const d = parseYmd(s); return `${DAYS[isoDay(d) - 1]} ${d.getDate()}.${d.getMonth() + 1}.`; };
 const todayYmd = () => ymd(new Date());
 const nowHm = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -124,9 +122,9 @@ function joinSheet(j) {
   const past = j.d < todayYmd();
   modal(`<h3>${j.f ? `${h(j.f)} invited you` : 'You’re invited'}</h3>
     <div class="card"><div class="name">${h(j.n)}</div><div class="muted small">${fmtDate(j.d)} ${h(j.a)}–${h(j.b)} · ${h(j.sn)}</div></div>
-    ${have ? `<p class="muted">Already in your agenda.</p>` : past ? `<p class="muted">This class has already taken place.</p>`
-      : `<button class="btn block" data-act="join-add">Add to my agenda</button>
-        ${isIos && !standalone ? `<p class="small muted">Using SF Planner from your Home Screen? Copy the invite, open the app and tap “Paste invite” in Agenda.</p>
+    ${have ? `<p class="muted">Already in your planner.</p>` : past ? `<p class="muted">This class has already taken place.</p>`
+      : `<button class="btn block" data-act="join-add">Add to my planner</button>
+        ${isIos && !standalone ? `<p class="small muted">Using SF Planner from your Home Screen? Copy the invite, open the app and tap “Paste invite” in Planner.</p>
           <button class="btn ghost block" data-act="join-copy">Copy invite</button>` : ''}`}`);
 }
 // Adds the class (a snapshot, like any agenda entry) with the inviter as a friend on it.
@@ -164,7 +162,7 @@ function nextDates(day, start, n = 4) {
 
 // ---------- views ----------
 let tab = 'search';
-const TITLES = { search: 'Classes', agenda: 'Agenda', friends: 'Friends', progress: 'Progress', settings: 'Settings' };
+const TITLES = { search: 'Classes', agenda: 'Planner', friends: 'Friends', progress: 'Progress', settings: 'Settings' };
 
 function render() {
   $('#view-title').textContent = TITLES[tab];
@@ -196,28 +194,28 @@ function filteredClasses(anyDay = false) {
     (!q || fullName(c).toUpperCase().includes(q) || brandLabel(c.brand).toUpperCase().includes(q) || (classInfo(c)?.title || '').toUpperCase().includes(q)));
 }
 
-// One-tap suggestion: your most frequent class (by history), else the next BODYPUMP at your studios.
+// One-tap suggestion: your usual classes and your priority class (BODYPUMP) in the next 7 days,
+// ranked by your training times first, then by how often you went.
 function suggestNext() {
-  const taken = new Set(S.agenda.filter(a => a.status === 'planned').map(a => `${a.classId}|${a.date}`));
-  const freeDate = c => nextDates(c.day, c.start, 4).find(d => !taken.has(`${c.id}|${d}`));
-  const score = new Map(), today = parseYmd(todayYmd());
+  const taken = new Set(S.agenda.filter(a => a.status === 'planned' || a.status === 'alt').map(a => `${a.classId}|${a.date}`));
+  const usual = new Map(), today = parseYmd(todayYmd());
   const add = (e, w) => {
     if (!e.classId || !e.date) return;
     const ago = Math.max(0, (today - parseYmd(e.date)) / 864e5);
-    score.set(e.classId, (score.get(e.classId) || 0) + w + Math.max(0, 1 - ago / 90));
+    usual.set(e.classId, (usual.get(e.classId) || 0) + w + Math.max(0, 1 - ago / 90));
   };
   S.log.forEach(l => add(l, 2));
-  S.agenda.filter(a => a.status !== 'missed').forEach(a => add(a, 1));
-  for (const [id] of [...score].sort((a, b) => b[1] - a[1])) {
-    const c = schedule.classes.find(x => x.id === id), date = c && freeDate(c);
-    if (date) return { c, date, why: 'your usual' };
-  }
+  S.agenda.filter(a => a.status === 'planned' || a.status === 'done').forEach(a => add(a, 1));
+  const pri = (S.prefs.train.priority.name || '').toUpperCase();
+  const candidates = studios => schedule.classes
+    .filter(c => (!studios.length || studios.includes(c.studio)) && (usual.has(c.id) || c.name.toUpperCase() === pri))
+    .flatMap(c => nextDates(c.day, c.start, 1).filter(d => !taken.has(`${c.id}|${d}`)).map(date => ({ c, date })));
   const mine = myStudios();
-  const pick = list => list.map(c => ({ c, date: freeDate(c) })).filter(x => x.date)
-    .sort((a, b) => (a.date + a.c.start).localeCompare(b.date + b.c.start))[0];
-  const pump = schedule.classes.filter(c => c.name === 'BODYPUMP');
-  const found = pick(pump.filter(c => !mine.length || mine.includes(c.studio))) || pick(pump);
-  return found && { ...found, why: 'next BODYPUMP' };
+  const list = candidates(mine).length ? candidates(mine) : candidates([]);
+  const best = rankClasses(list, S.prefs.train, it => usual.has(it.c.id) && { score: Math.min(60, usual.get(it.c.id) * 10), reason: 'your usual' })[0];
+  if (!best) return null;
+  const why = !best.fits ? 'closest to your times' : best.reasons.find(r => r === 'your usual' || r.startsWith('preferred')) || best.reasons[0];
+  return { c: best.c, date: best.date, why };
 }
 
 const relDay = (date, start) => {
@@ -225,33 +223,54 @@ const relDay = (date, start) => {
   return diff === 0 ? `today ${start}` : diff === 1 ? `tomorrow ${start}` : `${fmtDate(date)} ${start} · in ${diff} days`;
 };
 
+// ---------- planner items: classes (S.agenda) and other activities (S.activities) ----------
+const KINDS = {
+  strength: { ico: '💪', label: 'Strength', name: 'Strength workout' },
+  cardio: { ico: '🫀', label: 'Cardio', name: 'Cardio', type: 'cardio' },
+  mobility: { ico: '🧘', label: 'Mobility', name: 'Mobility / Pilates', type: 'yoga' },
+  rest: { ico: '😴', label: 'Rest', name: 'Rest day' },
+};
+// 'missed' is the stored name for Skipped (kept for older app versions).
+const STATUS_LABEL = { planned: 'Planned', done: 'Done', missed: 'Skipped', cancelled: 'Cancelled', alt: 'Alternative' };
+const isClass = e => !e.kind;
+const planEntry = id => S.agenda.find(a => a.id === id) || S.activities.find(a => a.id === id);
+const endOf = e => e.end || (e.start && e.minutes ? addMinutes(e.start, e.minutes) : e.start || '');
+const byTime = (a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || ''));
+const hasEnded = e => e.date < todayYmd() || (e.date === todayYmd() && !!e.start && endOf(e) <= nowHm());
+const planIcon = e => (isClass(e) ? '🏋️' : KINDS[e.kind]?.ico || '✨');
+// Planned items whose time has passed ("Did you go?"). Rest days aren't asked about.
+const pendingItems = () => [...S.agenda, ...S.activities.filter(a => a.kind !== 'rest')].filter(e => e.status === 'planned' && hasEnded(e)).sort(byTime);
+const pendingHtml = e => `<div class="pending"><span class="grow">Did you go? <b>${h(e.name)}</b> · ${fmtDate(e.date)} ${e.start || ''}</span>
+  <button class="btn sm" data-act="done" data-id="${e.id}" aria-label="I went">✓</button>
+  <button class="btn sm plain" data-act="missed" data-id="${e.id}" aria-label="Skipped it">✗</button></div>`;
+// Workouts still to do this week (rest days and alternatives not counted).
+const plannedLeft = days => [...S.agenda, ...S.activities.filter(a => a.kind !== 'rest')].filter(e => e.status === 'planned' && days.includes(e.date) && !hasEnded(e)).length;
+
 function snapshotHtml() {
-  const s = stats(), today = todayYmd(), now = nowHm();
-  const byTime = (a, b) => (a.date + a.start).localeCompare(b.date + b.start);
-  const planned = S.agenda.filter(e => e.status === 'planned');
-  const ended = e => e.date < today || (e.date === today && (e.end || e.start) <= now);
-  const next = planned.filter(e => !ended(e)).sort(byTime)[0];
-  const pending = planned.filter(ended).sort(byTime).slice(-2);
+  const s = stats(), today = todayYmd();
+  const todays = [...S.log.filter(l => l.date === today).map(l => ({ ...l, status: 'done' })),
+    ...[...S.agenda, ...S.activities].filter(e => e.date === today && ['planned', 'missed'].includes(e.status))].sort(byTime);
+  const next = [...S.agenda, ...S.activities].filter(e => e.status === 'planned' && e.date > today && e.kind !== 'rest').sort(byTime)[0];
+  const left = plannedLeft(weekDays(today));
   return `<div class="card snap">
     <div class="snap-line">
-      <div class="grow"><span class="muted small">Next up</span>
-        ${next ? `<span class="name">${h(next.name)}</span><span class="small muted">${relDay(next.date, next.start)} · ${h(next.studioName)}</span>`
-          : `<span class="name">Nothing planned yet</span><span class="small muted">Pick a class below</span>`}</div>
-      <button class="jump" data-act="goto" data-id="agenda"><span class="ico">📅</span>Full agenda</button>
+      <div class="grow"><span class="muted small">Today</span>
+        ${todays.length ? todays.slice(0, 3).map(e => `<span class="today-item"><b>${e.start || ''}</b> ${h(e.name)}${e.status === 'planned' ? '' : ` <span class="st ${e.status}">${STATUS_LABEL[e.status]}</span>`}</span>`).join('')
+          : `<span class="name">Nothing planned today</span>`}
+        ${next ? `<span class="small muted">Next: ${h(next.name)} · ${relDay(next.date, next.start || '')}</span>` : todays.length ? '' : `<span class="small muted">Pick a class below</span>`}</div>
+      <button class="jump" data-act="goto" data-id="agenda"><span class="ico">📅</span>Planner</button>
     </div>
     <div class="snap-stats">
       <div class="grow stats-wrap">
         <span>🔥 <b>${s.streak}</b> wk streak <span class="muted">(best ${s.longestStreak})</span></span>
-        <span>This week <b>${s.thisWeek}/${s.goal}</b> <span class="minibar"><i style="width:${Math.min(100, (s.thisWeek / s.goal) * 100)}%"></i></span></span>
+        <span>This week <b>${s.thisWeek}/${s.goal}</b> <span class="minibar"><i style="width:${Math.min(100, (s.thisWeek / s.goal) * 100)}%"></i></span>${left ? ` <span class="muted">· ${left} planned</span>` : ''}</span>
         ${s.nextBadges.length ? `<span class="badge-prog"><span class="muted small">${s.nextBadges.length > 1 ? 'Badges in progress' : 'Next badge'}</span>
           ${s.nextBadges.map(b => `<span class="bp"><span>${b.ico} ${h(b.name)}</span><b>${frac(b.have, b.need, b.unit)}</b><span class="minibar"><i style="width:${(b.have / b.need) * 100}%"></i></span></span>`).join('')}</span>`
           : `<span>All badges earned</span>`}
       </div>
       <button class="jump" data-act="goto" data-id="progress"><span class="ico">🏆</span>All badges</button>
     </div>
-    ${pending.map(e => `<div class="pending"><span class="grow">Did you go? <b>${h(e.name)}</b> · ${fmtDate(e.date)} ${e.start}</span>
-      <button class="btn sm" data-act="done" data-id="${e.id}" aria-label="I went">✓</button>
-      <button class="btn sm plain" data-act="missed" data-id="${e.id}" aria-label="Missed it">✗</button></div>`).join('')}
+    ${pendingItems().slice(-2).map(pendingHtml).join('')}
   </div>`;
 }
 
@@ -260,7 +279,7 @@ function quickActionsHtml() {
   const st = sug && studioById(sug.c.studio);
   return `<div class="quick">
     ${sug ? `<button class="suggest" data-act="quick-plan" data-id="${h(sug.c.id)}" data-date="${sug.date}"
-        aria-label="Add ${h(fullName(sug.c))} ${fmtDate(sug.date)} ${sug.c.start} at ${h(st.name)} to agenda">
+        aria-label="Add ${h(fullName(sug.c))} ${fmtDate(sug.date)} ${sug.c.start} at ${h(st.name)} to planner">
       <span class="grow"><span class="cap">Suggested · ${h(sug.why)}</span><span class="what">${h(fullName(sug.c))}</span><span class="when">${fmtDate(sug.date)} ${sug.c.start} · ${h(st.name)}</span></span>
       <span class="add-pill">＋ Add</span>
     </button>` : ''}
@@ -363,60 +382,221 @@ function openClass(id, prefDate) {
     : `<label>Date</label>
     <select id="class-date">${dates.map(d => `<option value="${d}" ${d === prefDate ? 'selected' : ''}>${fmtDate(d)}</option>`).join('')}</select>
     <div class="actions">
-      <button class="btn" data-act="add-agenda" data-id="${h(c.id)}">＋ Add to agenda</button>
+      <button class="btn" data-act="add-agenda" data-id="${h(c.id)}">＋ Add to planner</button>
       <button class="btn ghost" data-act="add-invite" data-id="${h(c.id)}">Add &amp; invite</button>
       <a class="btn plain" href="${h(routeUrl(st))}" target="_blank" rel="noopener">🗺️ Route</a>
     </div>`}`);
 }
 
+const classEntry = (c, date, extra = {}) => ({ id: uid(), classId: c.id, name: fullName(c), studio: c.studio, studioName: studioById(c.studio).name,
+  plan: c.plan, date, start: c.start, end: c.end, friends: [], status: 'planned', ...extra });
+
 function addToAgenda(classId, date) {
   const c = schedule.classes.find(x => x.id === classId);
-  const st = studioById(c.studio);
   let e = S.agenda.find(a => a.classId === classId && a.date === date);
-  if (!e) {
-    e = { id: uid(), classId, name: fullName(c), studio: c.studio, studioName: st.name, plan: c.plan, date, start: c.start, end: c.end, friends: [], status: 'planned' };
-    S.agenda.push(e); save();
-    toast('Added to agenda');
-  } else toast('Already in your agenda');
+  if (!e) { S.agenda.push(e = classEntry(c, date)); save(); toast('Added to planner'); }
+  else if (e.status === 'alt') { pickAlt(e); toast('Chosen from your alternatives'); }
+  else if (e.status === 'missed' || e.status === 'cancelled') { e.status = 'planned'; save(); toast('Back in your planner'); }
+  else toast('Already in your planner');
   return e;
 }
 
+// ---------- planner: a Mon–Sun week of classes, activities and logged workouts ----------
 let showAllDone = false;
+let plannerWeek = null; // Monday of the week shown; null = this week
+const dm = date => `${+date.slice(8)}.${+date.slice(5, 7)}.`;
+
 function renderAgenda() {
-  const today = todayYmd();
-  const sorted = [...S.agenda].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-  const upcoming = sorted.filter(e => e.status === 'planned' && e.date >= today);
-  const pending = sorted.filter(e => e.status === 'planned' && e.date < today);
-  const friendNames = e => (e.friends || []).map(id => S.friends.find(f => f.id === id)?.name).filter(Boolean);
-  const done = [...S.log].sort((a, b) => (b.date + (b.start || '')).localeCompare(a.date + (a.start || '')));
-  const card = (e, past) => `<div class="card">
-    <div class="row between"><div class="grow">
-      <div class="name">${h(e.name)}</div>
-      <div class="muted small">${fmtDate(e.date)} ${e.start}–${e.end} · ${h(e.studioName)}</div>
-      ${friendNames(e).length ? `<div class="small">👥 ${friendNames(e).map(h).join(', ')}</div>` : ''}
-    </div><span class="badge ${e.plan === 'team' ? 'team' : ''}">${PLAN_LABEL[e.plan] || ''}</span></div>
-    <div class="actions">
-      ${past
-        ? `<button class="btn sm" data-act="done" data-id="${e.id}">✓ I went</button><button class="btn sm plain" data-act="missed" data-id="${e.id}">Missed it</button>`
-        : `<button class="btn sm" data-act="invite" data-id="${e.id}">Invite</button>
-           <button class="btn sm ghost" data-act="cal" data-id="${e.id}">📅 Calendar</button>
-           <a class="btn sm plain" href="${h(routeUrl(studioById(e.studio)))}" target="_blank" rel="noopener">🗺️</a>
-           ${e.date === today ? `<button class="btn sm ghost" data-act="done" data-id="${e.id}">✓ Done</button>` : ''}
-           <button class="btn sm plain" data-act="remove" data-id="${e.id}">✕</button>`}
-    </div></div>`;
+  const today = todayYmd(), days = weekDays(plannerWeek || today), isThisWeek = days.includes(today);
+  const done = [...S.log].sort((a, b) => byTime(b, a));
+  const logged = S.log.filter(l => days.includes(l.date)).length, left = plannedLeft(days);
   $('#view').innerHTML = `
-    ${pending.length ? `<h2>Did you go?</h2>${pending.map(e => card(e, true)).join('')}` : ''}
-    <h2>Upcoming</h2>
-    ${upcoming.length ? upcoming.map(e => card(e, false)).join('') : `<div class="empty">Nothing planned. Find a class and tap “Add to agenda”.</div>`}
+    ${pendingItems().map(pendingHtml).join('')}
+    <div class="weeknav">
+      <button class="btn sm plain" data-act="week" data-id="-7" aria-label="Previous week">‹</button>
+      <div class="grow"><b>${isThisWeek ? 'This week' : `${dm(days[0])} – ${dm(days[6])}`}</b>
+        <span class="small muted">${logged} done${left ? ` · ${left} planned` : ''}</span></div>
+      ${isThisWeek ? '' : `<button class="btn sm plain" data-act="week" data-id="0">Today</button>`}
+      <button class="btn sm plain" data-act="week" data-id="7" aria-label="Next week">›</button>
+    </div>
+    ${days.map(d => dayHtml(d, today)).join('')}
     <div class="actions"><button class="btn plain block" data-act="log-manual">＋ Log another workout</button>
       ${isIos && standalone ? `<button class="btn plain block" data-act="join-paste">📋 Paste invite</button>` : ''}</div>
-    <h2>Completed</h2>
+    <h2>All workouts (${done.length})</h2>
     ${done.length ? done.slice(0, showAllDone ? done.length : 10).map(l => `<div class="card row"><div class="grow"><div class="name">${workoutIcon(l)} ${h(l.name)}</div>
       <div class="muted small">${workoutLine(l)}</div></div>
       <button class="btn sm plain" data-act="log-edit" data-id="${l.id}" aria-label="Edit workout">✎</button>
       <button class="btn sm plain" data-act="log-del" data-id="${l.id}" aria-label="Delete workout">✕</button></div>`).join('')
       : `<div class="empty">No workouts yet. Tap “I went” after a class, or log one.</div>`}
     ${done.length > 10 && !showAllDone ? `<button class="btn plain block" data-act="show-all-done">Show all (${done.length})</button>` : ''}`;
+}
+
+function dayHtml(date, today) {
+  // Done classes and activities appear through their log entry; done rest days have none, so they show themselves.
+  const plans = [...S.agenda, ...S.activities].filter(e => e.date === date && (e.status !== 'done' || e.kind === 'rest'));
+  const rows = [...S.log.filter(l => l.date === date).map(l => ({ ...l, status: 'done', logged: true })), ...plans]
+    .sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  const d = parseYmd(date);
+  return `<section class="pday ${date === today ? 'today' : ''} ${date < today ? 'past' : ''}">
+    <div class="pday-head"><b>${date === today ? 'Today' : DAYS_LONG[isoDay(d) - 1]}</b><span class="muted small grow">${dm(date)}</span>
+      ${date >= today ? `<button class="padd" data-act="plan-add" data-date="${date}" aria-label="Add to ${fmtDate(date)}">＋</button>` : ''}</div>
+    ${rows.map(planRow).join('')}
+  </section>`;
+}
+
+function planRow(e) {
+  const meta = [e.logged ? e.studioName : isClass(e) ? e.studioName : '', e.minutes && !isClass(e) ? `${e.minutes} min` : '',
+    e.logged && e.friends.length ? `👥 ${e.friends.length}` : '', e.logged ? '' : altNote(e)].filter(Boolean).join(' · ');
+  return `<button class="prow ${isClass(e) ? e.plan || '' : 'act'} ${e.status}" data-act="${e.logged ? 'log-edit' : 'plan-open'}" data-id="${e.id}">
+    <span class="t">${e.start || ''}</span>
+    <span class="n">${e.logged ? workoutIcon(e) : planIcon(e)} ${h(e.name)}</span>
+    <span class="st ${e.status}">${e.status === 'planned' ? '' : STATUS_LABEL[e.status]}</span>
+    ${meta ? `<span class="m">${h(meta)}</span>` : ''}
+  </button>`;
+}
+
+// Alternatives: several sessions of one intended workout. The chosen one is 'planned', the others 'alt'.
+const altGroup = e => (e.alt ? S.agenda.filter(a => a.alt === e.alt && a.id !== e.id && ['planned', 'alt'].includes(a.status)) : []);
+const altNote = e => {
+  const others = altGroup(e);
+  return e.status === 'planned' && others.length ? `or ${others.map(a => `${fmtDate(a.date)} ${a.start}`).join(', ')}` : '';
+};
+function pickAlt(e) {
+  for (const a of altGroup(e)) if (a.status === 'planned') a.status = 'alt';
+  e.status = 'planned'; save();
+}
+
+// What stands out about a ranked class (the day's window is shown above the list).
+const rankNote = r => r.reasons.map(x => (x.startsWith('preferred') ? '★ preferred time' : x.startsWith('outside') ? 'outside your times' : /^(fits|daytime|evening|flexible)/.test(x) ? '' : x)).filter(Boolean).join(' · ');
+
+// Other sessions of the same class in the next 14 days, at your studios, best fit first.
+function otherSessions(e) {
+  const studios = shownStudios(), now = nowHm(), today = todayYmd(), have = new Set(S.agenda.map(a => `${a.classId}|${a.date}`));
+  const occ = [];
+  for (let i = 0; i < 14; i++) {
+    const d = new Date(); d.setDate(d.getDate() + i);
+    const date = ymd(d), day = isoDay(d);
+    for (const c of schedule.classes)
+      if (c.day === day && fullName(c) === e.name && (!studios.length || studios.includes(c.studio) || c.studio === e.studio)
+        && (date > today || c.start > now) && !have.has(`${c.id}|${date}`)) occ.push({ c, date });
+  }
+  return rankClasses(occ, S.prefs.train).slice(0, 5);
+}
+
+function planSheet(e) {
+  if (!e) return;
+  const cls = isClass(e), planned = e.status === 'planned', st = cls && studioById(e.studio);
+  const friends = (e.friends || []).map(id => S.friends.find(f => f.id === id)?.name).filter(Boolean);
+  const chosen = e.status === 'alt' && S.agenda.find(a => a.alt === e.alt && a.status === 'planned');
+  const others = cls && planned ? otherSessions(e) : [];
+  modal(`<h3>${planIcon(e)} ${h(e.name)}</h3>
+    <p class="muted small">${fmtDate(e.date)} ${e.start ? `${e.start}${endOf(e) && endOf(e) !== e.start ? '–' + endOf(e) : ''}` : ''}${cls ? ` · ${h(e.studioName)}` : e.minutes ? ` · ${e.minutes} min` : ''} · ${STATUS_LABEL[e.status] || h(e.status)}</p>
+    ${friends.length ? `<p class="small">👥 ${friends.map(h).join(', ')}</p>` : ''}
+    ${e.note ? `<p class="small">${h(e.note)}</p>` : ''}
+    ${e.status === 'alt' ? `<p class="small">Alternative${chosen ? ` to ${fmtDate(chosen.date)} ${chosen.start}` : ''}. Only the chosen session counts.</p>
+      <div class="actions"><button class="btn" data-act="alt-pick" data-id="${e.id}">Choose this one</button><button class="btn plain" data-act="remove" data-id="${e.id}">Remove</button></div>`
+    : planned ? `<div class="actions">
+      ${e.date <= todayYmd() ? `<button class="btn sm" data-act="done" data-id="${e.id}">✓ Done</button>` : ''}
+      ${cls ? `<button class="btn sm" data-act="invite" data-id="${e.id}">Invite</button>
+        <button class="btn sm ghost" data-act="cal" data-id="${e.id}">📅 Calendar</button>
+        <a class="btn sm plain" href="${h(routeUrl(st))}" target="_blank" rel="noopener">🗺️ Route</a>`
+        : `<button class="btn sm ghost" data-act="act-edit" data-id="${e.id}">Edit</button>`}
+    </div>
+    <div class="actions">
+      <button class="btn sm plain" data-act="missed" data-id="${e.id}">Skip</button>
+      <button class="btn sm plain" data-act="cancel" data-id="${e.id}">Cancel</button>
+      <button class="btn sm plain" data-act="remove" data-id="${e.id}">Delete</button>
+    </div>
+    ${others.length ? `<h4>Other sessions</h4><p class="small muted">Move here, or keep both as alternatives (only one counts).</p>
+      ${others.map(r => `<div class="alt-row"><span class="grow"><b>${fmtDate(r.date)} ${r.c.start}</b> · ${h(studioById(r.c.studio).name)}${rankNote(r) ? `<br><span class="small muted">${h(rankNote(r))}</span>` : ''}</span>
+        <button class="btn sm plain" data-act="plan-move" data-id="${e.id}" data-class="${h(r.c.id)}" data-date="${r.date}">Move</button>
+        <button class="btn sm ghost" data-act="alt-add" data-id="${e.id}" data-class="${h(r.c.id)}" data-date="${r.date}">＋ Alt</button></div>`).join('')}` : ''}`
+    : `<div class="actions"><button class="btn sm" data-act="restore" data-id="${e.id}">Back to planned</button>
+      <button class="btn sm plain" data-act="remove" data-id="${e.id}">Delete</button></div>`}`);
+}
+
+// Adding to a day: a class from the real timetable (ranked by your training times), or another activity.
+let addFor = null; // { date, kind, editId }
+function addSheet(date, kind = 'class', editId = null) {
+  addFor = { date, kind, editId };
+  const ed = editId && planEntry(editId);
+  const kinds = [['class', '🏋️', 'Class'], ...Object.entries(KINDS).map(([k, v]) => [k, v.ico, v.label])];
+  modal(`<h3>${ed ? `Edit ${h(ed.name)}` : `Add to ${fmtDate(date)}`}</h3>
+    ${ed ? '' : `<div class="typegrid kinds">${kinds.map(([k, ico, label]) => `<button class="typebtn ${k === kind ? 'on' : ''}" data-act="add-kind" data-id="${k}"><span>${ico}</span>${label}</button>`).join('')}</div>`}
+    ${kind === 'class' ? classPickerHtml(date) : activityFormHtml(kind, date, ed)}`);
+}
+
+let showAllClasses = false;
+function classPickerHtml(date) {
+  const day = isoDay(parseYmd(date)), av = availability(day, S.prefs.train), studios = shownStudios(), now = nowHm();
+  const taken = new Set(S.agenda.filter(a => a.date === date && ['planned', 'alt'].includes(a.status)).map(a => a.classId));
+  const occ = schedule.classes.filter(c => c.day === day && (!studios.length || studios.includes(c.studio)) && (date > todayYmd() || c.start > now) && !taken.has(c.id))
+    .map(c => ({ c, date }));
+  const ranked = rankClasses(occ, S.prefs.train), fit = ranked.filter(r => r.fits);
+  const shown = showAllClasses ? ranked : fit.length ? fit.slice(0, 8) : ranked.slice(0, 5);
+  const multi = studios.length !== 1;
+  return `<p class="small muted">Your times ${DAYS[day - 1]}: ${fmtWindow(av)} · <a href="#" data-act="goto" data-id="settings">change</a></p>
+    ${!occ.length ? `<div class="empty">No more classes at your studios that day.</div>`
+      : `${fit.length || showAllClasses ? '' : `<p class="small">No class fits your times that day. Closest:</p>`}
+      ${shown.map(r => `<button class="prow pick ${r.c.plan}" data-act="quick-plan" data-id="${h(r.c.id)}" data-date="${date}">
+        <span class="t">${r.c.start}</span><span class="n">${h(fullName(r.c))}</span><span class="st"></span>
+        <span class="m">${h([multi ? studioById(r.c.studio).name : '', rankNote(r)].filter(Boolean).join(' · '))}</span></button>`).join('')}
+      ${shown.length < ranked.length ? `<button class="more" data-act="all-classes">Show all ${ranked.length} classes that day</button>` : ''}`}`;
+}
+
+function activityFormHtml(kind, date, ed) {
+  const k = KINDS[kind];
+  return `<label>Name</label><input id="af-name" value="${h(ed?.name || k.name)}" maxlength="60">
+    <div class="lf-row"><input id="af-date" type="date" value="${ed?.date || date}" aria-label="Date">
+      ${kind === 'rest' ? '' : `<input id="af-time" type="time" value="${ed?.start || ''}" aria-label="Start time (optional)">
+      <select id="af-min" aria-label="Length"><option value="">Length</option>${[20, 30, 45, 60, 75, 90, 120].map(m => `<option value="${m}" ${m === ed?.minutes ? 'selected' : ''}>${m} min</option>`).join('')}</select>`}</div>
+    <div class="actions"><button class="btn block" data-act="act-save">${ed ? 'Save' : `Add ${k.label.toLowerCase()}`}</button></div>`;
+}
+
+function saveActivity() {
+  const { kind, editId } = addFor, name = $('#af-name').value.trim() || KINDS[kind].name;
+  const fields = { name, date: $('#af-date').value || addFor.date };
+  const start = $('#af-time')?.value, minutes = +($('#af-min')?.value || 0);
+  if (editId) {
+    const e = planEntry(editId);
+    Object.assign(e, fields);
+    if (start) e.start = start; else delete e.start;
+    if (minutes) e.minutes = minutes; else delete e.minutes;
+  } else S.activities.push({ id: uid(), kind, ...fields, ...(start ? { start } : {}), ...(minutes ? { minutes } : {}), status: 'planned', friends: [] });
+  save(); closeModal(); render(); toast(editId ? 'Saved' : `Added ${name} · ${fmtDate(fields.date)}`);
+}
+
+// Done: a class is checked in; strength, cardio and mobility are logged; a rest day is just marked.
+function completeItem(e) {
+  if (isClass(e)) {
+    S.agenda = S.agenda.filter(a => !(e.alt && a.alt === e.alt && a.status === 'alt')); // the other options are no longer needed
+    return checkIn(e);
+  }
+  if (e.kind === 'rest') { e.status = 'done'; save(); closeModal(); render(); return toast('Rest day ✓ Recovery is part of training.'); }
+  if (e.kind === 'strength') return modal(`<h3>${h(e.name)}</h3><p class="muted small">Which kind of workout was it?</p>
+    <div class="typegrid">${['upper', 'lower', 'full'].map(t => `<button class="typebtn" data-act="act-done" data-id="${e.id}" data-type="${t}"><span>${typeById(t).ico}</span>${typeById(t).short}</button>`).join('')}</div>`);
+  logActivity(e, KINDS[e.kind]?.type || 'other');
+}
+function logActivity(e, type) {
+  e.status = 'done';
+  const l = logWorkout({ date: e.date, ...(e.start ? { start: e.start } : {}), name: e.name, type, studio: '', studioName: '',
+    friends: e.friends || [], activityId: e.id, ...(e.minutes ? { minutes: e.minutes } : {}) });
+  closeModal(); render();
+  toast(`Logged ${e.name} · ${typeById(type).label}`, [{ label: 'Edit', act: 'log-edit', id: l.id }]);
+  checkNewBadges();
+}
+
+function setStatus(e, status) {
+  e.status = status; save(); closeModal(); render();
+  // Skipped or cancelled a class with an alternative still ahead: offer it (never moved without asking).
+  const alt = status !== 'planned' && altGroup(e).find(a => a.status === 'alt' && !hasEnded(a));
+  toast(`${e.name}: ${STATUS_LABEL[status].toLowerCase()}`, alt ? [{ label: `Use ${fmtDate(alt.date)} ${alt.start}`, act: 'alt-pick', id: alt.id }] : []);
+}
+function removePlan(e) {
+  const next = e.status === 'planned' && altGroup(e).find(a => a.status === 'alt');
+  if (next) next.status = 'planned';
+  S.agenda = S.agenda.filter(a => a.id !== e.id); S.activities = S.activities.filter(a => a.id !== e.id);
+  save(); closeModal(); render(); toast(next ? `Removed · ${fmtDate(next.date)} ${next.start} is now planned` : 'Removed');
 }
 
 function calendarSheet(e) {
@@ -738,7 +918,7 @@ function renderProgress() {
     ${recent.length ? recent.map(l => `<div class="card row"><div class="grow"><div class="name">${workoutIcon(l)} ${h(l.name)}</div>
       <div class="muted small">${workoutLine(l)}</div></div>
       <button class="btn sm plain" data-act="log-edit" data-id="${l.id}" aria-label="Edit workout">✎</button>
-      <button class="btn sm plain" data-act="log-del" data-id="${l.id}" aria-label="Delete workout">✕</button></div>`).join('') : `<div class="empty">Mark agenda classes as done to start tracking.</div>`}
+      <button class="btn sm plain" data-act="log-del" data-id="${l.id}" aria-label="Delete workout">✕</button></div>`).join('') : `<div class="empty">Mark planned classes as done to start tracking.</div>`}
     <div class="actions"><button class="btn plain block" data-act="log-manual">＋ Log a workout</button></div>
     <p class="small muted">Points: 10 per workout, +5 with a friend, +15 for a new class or workout, +20 per streak week. Tap a badge to see how to earn it.</p>`;
 }
@@ -848,6 +1028,7 @@ function renderSettings() {
       <label>Name</label><input id="set-me-name" value="${h(S.me.name)}" placeholder="Chris" maxlength="40">
       <label>Phone (optional)</label><input id="set-me-phone" type="tel" value="${h(S.me.phone)}" placeholder="0151 2345678">
     </div>
+    ${trainingCardHtml()}
     <div class="card">
       <b>Weekly goal</b>
       <select id="goal">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option ${n === S.prefs.weeklyGoal ? 'selected' : ''}>${n}</option>`).join('')}</select>
@@ -862,11 +1043,35 @@ function renderSettings() {
     </div>
     <div class="card">
       <b>Share SF Planner</b>
-      <p class="small muted">Send the app link to friends. Their agenda and log stay on their own phone.</p>
+      <p class="small muted">Send the app link to friends. Their planner and log stay on their own phone.</p>
       <div class="actions"><button class="btn plain" data-act="share-app">📤 Share app link</button></div>
       <p class="small muted" style="user-select:all;margin-top:8px">${h(appUrl().replace(/^https?:\/\/|\/$/g, ''))}</p>
     </div>`;
 }
+
+// Training times: preferred time of day, usual free window, per-day exceptions, priority class.
+function trainingCardHtml() {
+  const tr = S.prefs.train, seg = (v, label) => `<button class="seg ${tr.tod === v ? 'on' : ''}" aria-pressed="${tr.tod === v}" data-act="tr-tod" data-id="${v}">${label}</button>`;
+  const dayRow = i => {
+    const o = tr.days[i], v = !o ? 'usual' : o.off ? 'off' : o.any ? 'any' : 'custom';
+    return `<div class="trday"><span>${DAYS[i - 1]}</span>
+      <select data-trday="${i}" aria-label="${DAYS_LONG[i - 1]}">${[['usual', 'Usual'], ['custom', 'Custom'], ['off', 'Unavailable'], ['any', 'Flexible']].map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${v === 'custom' ? `<input type="time" data-trfrom="${i}" value="${o.from}" aria-label="From"><input type="time" data-trto="${i}" value="${o.to}" aria-label="To">` : '<span class="grow"></span>'}</div>`;
+  };
+  return `<div class="card" id="training">
+    <b>Training times</b>
+    <p class="small muted">Used to rank suggested classes. Every class stays visible.</p>
+    <label>I prefer</label>
+    <div class="segrow">${seg('day', 'Daytime')}${seg('evening', 'Evening')}${seg('any', 'No preference')}</div>
+    <label>Usually free</label>
+    <div class="lf-row"><input id="tr-from" type="time" value="${tr.from}" aria-label="Free from"><span>–</span><input id="tr-to" type="time" value="${tr.to}" aria-label="Free until"></div>
+    <details ${Object.keys(tr.days).length ? 'open' : ''}><summary class="small">Different on some days</summary>${[1, 2, 3, 4, 5, 6, 7].map(dayRow).join('')}</details>
+    <label>Priority class and its best start times</label>
+    <div class="lf-row"><input id="tr-pname" value="${h(tr.priority.name)}" placeholder="BODYPUMP" aria-label="Priority class">
+      <input id="tr-ptimes" value="${h(tr.priority.times.join(', '))}" placeholder="10:00, 11:00" aria-label="Best start times, best first"></div>
+  </div>`;
+}
+const parseTimes = v => v.split(/[,\s]+/).map(t => (/^\d{1,2}$/.test(t) ? `${t.padStart(2, '0')}:00` : /^\d{1,2}:\d{2}$/.test(t) ? t.padStart(5, '0') : null)).filter(Boolean);
 
 let pdfjsP;
 async function getParser() {
@@ -973,7 +1178,18 @@ document.addEventListener('input', e => {
 
 document.addEventListener('change', e => {
   const t = e.target;
+  const tr = S.prefs.train;
   if (t.id === 'goal') { S.prefs.weeklyGoal = +t.value; save(); toast('Goal saved'); }
+  else if ((t.id === 'tr-from' || t.id === 'tr-to') && t.value) { tr[t.id === 'tr-from' ? 'from' : 'to'] = t.value; save(); toast('Saved'); }
+  else if (t.dataset.trday) {
+    const d = t.dataset.trday;
+    if (t.value === 'usual') delete tr.days[d];
+    else tr.days[d] = t.value === 'custom' ? { from: tr.from, to: tr.to } : { [t.value]: true };
+    save(); renderSettings(); document.querySelector('#training details').open = true;
+  }
+  else if ((t.dataset.trfrom || t.dataset.trto) && t.value) { const d = t.dataset.trfrom || t.dataset.trto; tr.days[d][t.dataset.trfrom ? 'from' : 'to'] = t.value; save(); toast('Saved'); }
+  else if (t.id === 'tr-pname') { tr.priority.name = t.value.trim().toUpperCase(); save(); toast('Saved'); }
+  else if (t.id === 'tr-ptimes') { tr.priority.times = parseTimes(t.value); t.value = tr.priority.times.join(', '); save(); toast('Saved'); }
   else if (t.id === 'past-date') {
     const ok = t.value >= pastMin() && t.value <= todayYmd();
     if (t.value && !ok) toast('Pick a day in the last 14 days');
@@ -1012,14 +1228,15 @@ document.addEventListener('click', async e => {
       if (closing) document.querySelector(`.daycard[data-day="${id}"]`)?.scrollIntoView({ block: 'nearest' });
       break;
     }
-    case 'goto': tab = id; render(); window.scrollTo(0, 0); break;
+    case 'goto': e.preventDefault(); closeModal(); tab = id; render(); window.scrollTo(0, 0); break;
     case 'quick-plan': {
+      closeModal();
       const ent = addToAgenda(id, el.dataset.date);
       render();
       toast(`Planned ${ent.name} · ${fmtDate(ent.date)} ${ent.start}`, [{ label: 'Undo', act: 'undo-plan', id: ent.id }, { label: 'Invite', act: 'invite', id: ent.id }]);
       break;
     }
-    case 'undo-plan': S.agenda = S.agenda.filter(a => a.id !== id); save(); render(); toast('Removed from agenda'); break;
+    case 'undo-plan': S.agenda = S.agenda.filter(a => a.id !== id); save(); render(); toast('Removed from planner'); break;
     case 'open-class': openClass(id, el.dataset.date); break;
     case 'past-clear': pastDate = null; renderSearch(); break;
     case 'log-class': {
@@ -1061,9 +1278,31 @@ document.addEventListener('click', async e => {
       else { try { await navigator.clipboard.writeText(url); toast('App link copied'); } catch { toast(url); } }
       break;
     }
-    case 'remove': S.agenda =S.agenda.filter(a => a.id !== id); save(); render(); break;
-    case 'done': checkIn(agendaEntry(id)); break;
-    case 'missed': agendaEntry(id).status = 'missed'; save(); render(); break;
+    case 'remove': removePlan(planEntry(id)); break;
+    case 'done': closeModal(); completeItem(planEntry(id)); break;
+    case 'missed': setStatus(planEntry(id), 'missed'); break;
+    case 'cancel': setStatus(planEntry(id), 'cancelled'); break;
+    case 'restore': setStatus(planEntry(id), 'planned'); break;
+    case 'act-done': logActivity(planEntry(id), el.dataset.type); break;
+    case 'week': { const d = parseYmd(weekDays(plannerWeek || todayYmd())[0]); d.setDate(d.getDate() + +id); plannerWeek = id === '0' ? null : ymd(d); renderAgenda(); break; }
+    case 'plan-open': planSheet(planEntry(id)); break;
+    case 'plan-add': showAllClasses = false; addSheet(el.dataset.date); break;
+    case 'add-kind': showAllClasses = false; addSheet(addFor.date, id); break;
+    case 'all-classes': showAllClasses = true; addSheet(addFor.date, 'class'); break;
+    case 'act-edit': { const a = planEntry(id); addSheet(a.date, a.kind, a.id); break; }
+    case 'act-save': saveActivity(); break;
+    case 'alt-pick': { const a = agendaEntry(id); if (a) { pickAlt(a); closeModal(); render(); toast(`Chosen: ${fmtDate(a.date)} ${a.start}`); } break; }
+    case 'alt-add': case 'plan-move': {
+      const ent = agendaEntry(id), c = schedule.classes.find(x => x.id === el.dataset.class), date = el.dataset.date;
+      if (act === 'plan-move') { Object.assign(ent, { ...classEntry(c, date), id: ent.id, friends: ent.friends, status: ent.status, ...(ent.alt ? { alt: ent.alt } : {}) }); toast(`Moved to ${fmtDate(date)} ${c.start}`); }
+      else { ent.alt = ent.alt || ent.id; S.agenda.push(classEntry(c, date, { status: 'alt', alt: ent.alt })); toast(`Alternative added: ${fmtDate(date)} ${c.start}`); }
+      save(); render(); planSheet(ent); break;
+    }
+    case 'tr-tod': {
+      const tr = p.train, was = TOD_WINDOWS[tr.tod];
+      if (was && tr.from === was[0] && tr.to === was[1]) [tr.from, tr.to] = TOD_WINDOWS[id]; // still the old preset: follow the new one
+      tr.tod = id; save(); renderSettings(); break;
+    }
     case 'log-manual': openLogForm(); break;
     case 'log-edit': { const e = S.log.find(l => l.id === id); if (e) { $('#toast').hidden = true; openLogForm(e); } break; }
     case 'lf-type': logForm.type = id; syncLogForm(); if (id === 'other') $('#lf-note')?.focus(); break;
