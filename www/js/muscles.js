@@ -74,7 +74,7 @@ export function weekLoad({ agenda = [], activities = [], log = [], days, profile
     done: sumLoads(log.filter(inWeek).map(l => sessionLoad(l, l.type))),
     planned: sumLoads([
       ...agenda.filter(a => inWeek(a) && a.status === 'planned').map(a => sessionLoad(a, 'other')),
-      ...activities.filter(a => inWeek(a) && a.status === 'planned' && a.kind !== 'rest').map(a => sessionLoad(a, KIND_TYPE[a.kind])),
+      ...activities.filter(a => inWeek(a) && a.status === 'planned' && a.kind !== 'rest').map(a => sessionLoad(a, a.type || KIND_TYPE[a.kind])),
     ]),
   };
 }

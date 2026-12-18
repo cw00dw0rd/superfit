@@ -1,7 +1,7 @@
 // Balance score, weekly trends, muscles over time and strength progression. node tools/test-progress.mjs
 import fs from 'fs';
 import assert from 'assert/strict';
-import { balance, followThrough, weeks, muscleWeeks, strength } from '../www/js/progress.js';
+import { balance, followThrough, weeks, muscleWeeks, strength, rewardWindow, addRewardTiers } from '../www/js/progress.js';
 import { weekLoad } from '../www/js/muscles.js';
 
 let checks = 0;
@@ -100,6 +100,23 @@ check('the v7 fixture works end to end and is not changed', () => {
   assert.ok(r.total >= 0 && r.total <= 100);
   assert.ok(strength(v7.log).length >= 1);
   assert.equal(JSON.stringify(v7), before);
+});
+
+check('rewards: a tier every 5 badges, three at a time, texts carried over, nothing lost', () => {
+  assert.deepEqual(rewardWindow(0), [5, 10, 15]);
+  assert.deepEqual(rewardWindow(14), [5, 10, 15]);
+  assert.deepEqual(rewardWindow(15), [20, 25, 30]);
+  assert.deepEqual(rewardWindow(31), [35, 40, 45]);
+  const old = [{ at: 2, text: 'Bottle', receivedAt: '2026-10-22T19:00:00.000Z' }, { at: 5, text: 'Massage', receivedAt: null }, { at: 10, text: '', receivedAt: null, extra: 1 }];
+  const before = JSON.stringify(old);
+  const a = addRewardTiers(old, 7);
+  assert.equal(a.added, 1);
+  assert.deepEqual(a.rewards.map(r => r.at), [2, 5, 10, 15]);
+  const b = addRewardTiers(a.rewards.map(r => (r.at === 15 ? { ...r, text: 'Shoes' } : r)), 16);
+  assert.deepEqual(b.rewards.filter(r => r.at > 15).map(r => [r.at, r.text]), [[20, 'Massage'], [25, ''], [30, 'Shoes']]);
+  assert.ok(b.rewards.some(r => r.at === 2 && r.receivedAt) && b.rewards.some(r => r.extra === 1));
+  assert.equal(addRewardTiers(b.rewards, 16).added, 0);
+  assert.equal(JSON.stringify(old), before);
 });
 
 console.log(`${checks} progress checks passed`);

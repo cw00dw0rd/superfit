@@ -7,7 +7,7 @@
 // Environment-neutral (browser + Node tests): pass in a Storage-like object.
 
 export const STORAGE_KEY = 'sfp.v1';
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export const DEFAULTS = {
   prefs: { studios: [], plan: 'all', day: 'all', tod: 'all', q: '', weeklyGoal: 2, days: [], tods: [], plans: [], allStudios: false },
@@ -20,7 +20,9 @@ export const DEFAULTS = {
 
 // Training times (prefs.train): when you like to train and when you're free. They only rank suggestions.
 // days[1-7] overrides the usual window: {from,to} | {off:true} | {any:true}.
-export const trainDefaults = () => ({ tod: 'day', from: '08:00', to: '16:00', days: {}, priority: { name: 'BODYPUMP', times: ['10:00', '11:00', '12:00', '13:00'] } });
+// suggest = "Suggest plan": strength (intense) sessions per week and the classes it may suggest.
+export const trainDefaults = () => ({ tod: 'day', from: '08:00', to: '16:00', days: {}, priority: { name: 'BODYPUMP', times: ['10:00', '11:00', '12:00', '13:00'] },
+  suggest: { intense: 3, classes: ['BODYPUMP', 'YOGA', 'ZUMBA'] } });
 
 // MIGRATIONS[n] upgrades data from version n-1 to n. Append only; never edit a released one.
 const MIGRATIONS = {
@@ -56,6 +58,9 @@ const MIGRATIONS = {
   6: s => ({ ...s, templates: arr(s.templates), customExercises: arr(s.customExercises) }),
   // v7 (2026-12-18): readiness = daily check by date: {energy, soreness, note?, at} or {skipped: true, at}.
   7: s => ({ ...s, readiness: isObj(s.readiness) ? s.readiness : {} }),
+  // v8 (2026-12-18): prefs.train.suggest = {intense, classes} for "Suggest plan"; planned own workouts may carry
+  // type ('upper'|'lower'|'full'|'cardio'); rewards may hold more tiers (every 5 badges). normalize() fills defaults.
+  8: s => s,
 };
 
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -80,6 +85,8 @@ export function normalize(s) {
   const t = isObj(out.prefs.train) ? out.prefs.train : {}, td = trainDefaults();
   out.prefs.train = { ...td, ...t, days: isObj(t.days) ? t.days : {}, priority: { ...td.priority, ...(isObj(t.priority) ? t.priority : {}) } };
   if (!Array.isArray(out.prefs.train.priority.times)) out.prefs.train.priority.times = td.priority.times;
+  const sg = isObj(t.suggest) ? t.suggest : {};
+  out.prefs.train.suggest = { ...td.suggest, ...sg, classes: Array.isArray(sg.classes) ? sg.classes : td.suggest.classes };
   out.agenda = out.agenda.map(e => ({ status: 'planned', ...e, friends: arr(e?.friends) }));
   out.log = out.log.map(l => ({ ...l, friends: arr(l?.friends) }));
   out.activities = out.activities.map(a => ({ status: 'planned', ...a, friends: arr(a?.friends) }));

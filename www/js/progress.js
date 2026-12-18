@@ -106,3 +106,13 @@ export function strength(log) {
     return { ...x, first, last, best, improved: x.sessions.length > 1 && better(best, first) };
   }).sort((a, b) => b.last.date.localeCompare(a.last.date) || a.name.localeCompare(b.name));
 }
+
+// Rewards: a tier every 5 badges, shown three at a time; once the third is reached the next three appear.
+export const rewardWindow = earned => [5, 10, 15].map(n => 15 * Math.floor(earned / 15) + n);
+// Adds missing tiers of the current window ({ at, text, receivedAt }, the stored shape), carrying over the text of
+// the tier 15 below. Existing entries (including old ones like the 2-badge tier) are kept untouched.
+export function addRewardTiers(rewards, earned) {
+  const missing = rewardWindow(earned).filter(at => !rewards.some(r => r.at === at));
+  const out = [...rewards, ...missing.map(at => ({ at, text: rewards.find(r => r.at === at - 15)?.text || '', receivedAt: null }))];
+  return { rewards: out.sort((a, b) => a.at - b.at), added: missing.length };
+}

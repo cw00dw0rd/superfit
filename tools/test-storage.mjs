@@ -92,7 +92,8 @@ check('v4 upgrade adds activities and training times', () => {
   const v4 = JSON.parse(fs.readFileSync(new URL('v4.json', dir)));
   const s = migrate(v4).state;
   assert.deepEqual(s.activities, []);
-  assert.deepEqual(s.prefs.train, { tod: 'day', from: '08:00', to: '16:00', days: {}, priority: { name: 'BODYPUMP', times: ['10:00', '11:00', '12:00', '13:00'] } });
+  assert.deepEqual(s.prefs.train, { tod: 'day', from: '08:00', to: '16:00', days: {}, priority: { name: 'BODYPUMP', times: ['10:00', '11:00', '12:00', '13:00'] },
+    suggest: { intense: 3, classes: ['BODYPUMP', 'YOGA', 'ZUMBA'] } });
   assert.deepEqual(s.agenda, v4.agenda);
   // A partial or newer train object keeps its own values and unknown fields.
   const t = migrate({ ...v4, prefs: { ...v4.prefs, train: { to: '15:00', extra: 1, priority: { name: 'ZUMBA' } } } }).state.prefs.train;
@@ -117,6 +118,19 @@ check('v6 upgrade adds readiness', () => {
   const v6 = JSON.parse(fs.readFileSync(new URL('v6.json', dir)));
   assert.deepEqual(migrate(v6).state.readiness, {});
   assert.deepEqual(migrate({ ...v6, readiness: { '2026-12-18': { energy: 'high', x: 1 } } }).state.readiness, { '2026-12-18': { energy: 'high', x: 1 } });
+});
+
+// 4h. v7 -> v8: suggestion settings are added; existing training times, rewards and activity types are kept.
+check('v7 upgrade adds suggestion settings and keeps the rest', () => {
+  const v7 = JSON.parse(fs.readFileSync(new URL('v7.json', dir)));
+  const s = migrate(v7).state;
+  assert.deepEqual(s.prefs.train.suggest, { intense: 3, classes: ['BODYPUMP', 'YOGA', 'ZUMBA'] });
+  assert.deepEqual(s.prefs.train.priority, v7.prefs.train.priority);
+  assert.deepEqual(s.rewards, v7.rewards);
+  const custom = migrate({ ...v7, prefs: { ...v7.prefs, train: { ...v7.prefs.train, suggest: { intense: 4, classes: ['YOGA'], extra: 1 } } } }).state;
+  assert.deepEqual(custom.prefs.train.suggest, { intense: 4, classes: ['YOGA'], extra: 1 });
+  const typed = migrate({ ...v7, activities: [{ id: 'x', kind: 'strength', type: 'upper', date: '2026-12-20' }] }).state;
+  assert.equal(typed.activities[0].type, 'upper');
 });
 
 // 5. Unreadable data is quarantined, never overwritten.

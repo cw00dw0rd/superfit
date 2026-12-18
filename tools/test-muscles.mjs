@@ -65,4 +65,12 @@ check('week load: planned and done kept apart, only chosen alternatives count', 
   assert.equal(w.done.hamstrings, undefined);
 });
 
+check('a planned own workout with a type loads that type', () => {
+  const day = ['2026-12-21'];
+  const up = weekLoad({ days: day, activities: [{ kind: 'strength', type: 'upper', date: day[0], status: 'planned', minutes: 60 }] }).planned;
+  const plain = weekLoad({ days: day, activities: [{ kind: 'strength', date: day[0], status: 'planned', minutes: 60 }] }).planned;
+  assert.ok(up.chest > 0 && !up.quads);
+  assert.ok(plain.quads > 0); // no type: full body, as before
+});
+
 console.log(`${checks} muscle checks passed`);

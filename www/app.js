@@ -2,7 +2,8 @@ import { syncSchedule, toClasses, diffSchedules } from './js/sync.js';
 import * as store from './js/store.js';
 import { MUSCLES, muscleLabel, workoutLoad, levels as muscleLevels, dominantType, weekLoad, sumLoads } from './js/muscles.js';
 import { effortOf, overlap, assess, recoveryStatus, replan } from './js/training.js';
-import { balance, followThrough, weeks as weekStats, muscleWeeks, strength as strengthHistory } from './js/progress.js';
+import { balance, followThrough, weeks as weekStats, muscleWeeks, strength as strengthHistory, rewardWindow, addRewardTiers } from './js/progress.js';
+import { suggestWeek, aerobicMinutes, wellRested, GROUP_LABEL, CARDIO_TARGET } from './js/suggest.js';
 import { weekDays, availability, rankClasses, fmtWindow, addMinutes, TOD_WINDOWS, isoDay, ymd, parseYmd, mins } from './js/plan.js';
 
 // ---------- helpers ----------
@@ -250,7 +251,7 @@ const byTime = (a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.st
 const hasEnded = e => e.date < todayYmd() || (e.date === todayYmd() && !!e.start && endOf(e) <= nowHm());
 const planIcon = e => (isClass(e) ? '🏋️' : KINDS[e.kind]?.ico || '✨');
 // Planned items whose time has passed ("Did you go?"). Rest days aren't asked about.
-const pendingItems = () => [...S.agenda, ...S.activities.filter(a => a.kind !== 'rest')].filter(e => e.status === 'planned' && hasEnded(e)).sort(byTime);
+const pendingItems = () => [...S.agenda, ...S.activities.filter(a => a.kind !== 'rest')].filter(e => e.status === 'planned' && !e._sugg && hasEnded(e)).sort(byTime);
 const pendingHtml = e => `<div class="pending"><span class="grow">Did you go? <b>${h(e.name)}</b> · ${fmtDate(e.date)} ${e.start || ''}</span>
   <button class="btn sm" data-act="done" data-id="${e.id}" aria-label="I went">✓</button>
   <button class="btn sm plain" data-act="missed" data-id="${e.id}" aria-label="Skipped it">✗</button></div>`;
@@ -431,6 +432,12 @@ const dm = date => `${+date.slice(8)}.${+date.slice(5, 7)}.`;
 
 function renderAgenda() {
   if (tracker) return renderTracker();
+  // Suggestions are previewed as planned items (marked _sugg) for this render only; nothing is saved.
+  const real = { agenda: S.agenda, activities: S.activities };
+  if (suggestion) { const p = suggestionEntries(); S.agenda = [...S.agenda, ...p.agenda]; S.activities = [...S.activities, ...p.activities]; }
+  try { renderAgendaView(); } finally { Object.assign(S, real); }
+}
+function renderAgendaView() {
   const today = todayYmd(), days = weekDays(plannerWeek || today), isThisWeek = days.includes(today);
   const done = [...S.log].sort((a, b) => byTime(b, a));
   const logged = S.log.filter(l => days.includes(l.date)).length, left = plannedLeft(days), issues = weekIssues(days);
@@ -444,6 +451,7 @@ function renderAgenda() {
       ${isThisWeek ? '' : `<button class="btn sm plain" data-act="week" data-id="0">Today</button>`}
       <button class="btn sm plain" data-act="week" data-id="7" aria-label="Next week">›</button>
     </div>
+    ${days[6] >= today && !suggestion ? `<button class="btn ghost block sugg-btn" data-act="suggest">✨ Suggest plan</button>` : ''}
     ${weekNotes.map(i => `<p class="small muted wnote">💡 ${h(i.text)}: ${h(i.why)}</p>`).join('')}
     ${weekMapHtml(days)}
     ${days.map(d => dayHtml(d, today, issues.filter(i => i.date === d && i.rule !== 'strength'))).join('')}
@@ -456,7 +464,8 @@ function renderAgenda() {
       <button class="btn sm plain" data-act="log-edit" data-id="${l.id}" aria-label="Edit workout">✎</button>
       <button class="btn sm plain" data-act="log-del" data-id="${l.id}" aria-label="Delete workout">✕</button></div>`).join('')
       : `<div class="empty">No workouts yet. Tap “I went” after a class, or log one.</div>`}
-    ${done.length > 10 && !showAllDone ? `<button class="btn plain block" data-act="show-all-done">Show all (${done.length})</button>` : ''}`;
+    ${done.length > 10 && !showAllDone ? `<button class="btn plain block" data-act="show-all-done">Show all (${done.length})</button>` : ''}
+    ${suggestion ? suggestBarHtml() : ''}`;
 }
 
 function dayHtml(date, today, issues = []) {
@@ -474,6 +483,8 @@ function dayHtml(date, today, issues = []) {
 }
 
 function planRow(e) {
+  if (e._sugg) return `<div class="prow sugg ${isClass(e) ? e.plan || '' : 'act'}"><span class="t">${e.start || ''}</span>
+    <span class="n">${planIcon(e)} ${h(e.name)}</span><span class="st">Suggested</span><span class="m">${h(e._sugg)}</span></div>`;
   const meta = [e.logged ? e.studioName : isClass(e) ? e.studioName : '', e.minutes && !isClass(e) ? `${e.minutes} min` : '',
     (e.logged ? e.exercises : e.items)?.length ? `${(e.logged ? e.exercises : e.items).length} exercises` : '',
     e.logged && e.friends.length ? `👥 ${e.friends.length}` : '', e.logged ? '' : altNote(e)].filter(Boolean).join(' · ');
@@ -607,6 +618,7 @@ function completeItem(e) {
   }
   if (e.kind === 'rest') { e.status = 'done'; save(); closeModal(); render(); return toast('Rest day ✓ Recovery is part of training.'); }
   if (e.kind === 'strength' && (e.session || e.items?.length)) return openTracker(e.id);
+  if (e.kind === 'strength' && typeById(e.type)) return logActivity(e, e.type);
   if (e.kind === 'strength') return modal(`<h3>${h(e.name)}</h3><p class="muted small">Which kind of workout was it?</p>
     <div class="typegrid">${['upper', 'lower', 'full'].map(t => `<button class="typebtn" data-act="act-done" data-id="${e.id}" data-type="${t}"><span>${typeById(t).ico}</span>${typeById(t).short}</button>`).join('')}</div>
     <div class="actions"><button class="btn plain block" data-act="tr-open" data-id="${e.id}">🏋️ Log sets in the tracker instead</button></div>`);
@@ -657,9 +669,9 @@ function bodyMap(load, { small = false, caption = '', floor = 6, bare = false } 
     ${NEUTRAL[side].map(e => ell(e, 'mz')).join('')}
     ${BODY.filter(b => b[1] === side).map(([m, , shapes]) => shapes.map(e => ell(e, `mz l${lv[m] || 0}`, `<title>${muscleLabel(m)}: ${LEVEL_NAME[lv[m] || 0]}</title>`)).join('')).join('')}
     <text x="50" y="176" text-anchor="middle">${side === 'front' ? 'Front' : 'Back'}</text></svg>`;
-  if (bare) return `<div class="bodymap small"><div class="figs">${fig('front')}${fig('back')}</div></div>`;
+  if (bare) return `<div class="bodymap small"><div class="figs">${fig('front')}${fig('back')}<i class="mapkey" aria-hidden="true"></i></div></div>`;
   const top = Object.entries(load).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, small ? 3 : 4).map(([m]) => muscleLabel(m));
-  return `<div class="bodymap ${small ? 'small' : ''}"><div class="figs">${fig('front')}${fig('back')}</div>
+  return `<div class="bodymap ${small ? 'small' : ''}"><div class="figs">${fig('front')}${fig('back')}<i class="mapkey" aria-hidden="true"></i></div>
     <div class="bm-side">${caption}<div class="small">${top.length ? `Most: <b>${top.join(', ')}</b>` : '<span class="muted">No muscle load yet</span>'}</div>
       <div class="legend small muted"><i class="mz l1"></i>light <i class="mz l2"></i>moderate <i class="mz l3"></i>high</div>
       <div class="tiny muted">Indicative, not a medical assessment.</div></div></div>`;
@@ -679,11 +691,13 @@ const STRENGTH_TYPES = ['upper', 'lower', 'full'];
 function logSession(l) {
   const load = weekLoad({ log: [l], days: [l.date], profileOf }).done, p = profileOf(l), ex = !!l.exercises?.length;
   return { id: l.id, name: l.name, date: l.date, start: l.start, load, done: true, cls: !!l.classId,
+    aero: aerobicMinutes({ type: p?.type || l.type, intensity: p?.intensity || 3, minutes: l.minutes || (l.classId ? 50 : 0), cls: !!l.classId }),
     effort: effortOf({ type: l.type, intensity: ex ? null : p?.intensity, load, exercises: ex }), strength: ex || STRENGTH_TYPES.includes(l.type) };
 }
 function planSession(e) {
   const load = itemPlanLoad(e), cls = isClass(e), p = cls ? profileOf(e) : null;
   return { id: e.id, name: e.name, date: e.date, start: e.start, load, done: false, kind: e.kind, cls,
+    aero: aerobicMinutes({ type: cls ? p?.type : e.kind === 'cardio' ? 'cardio' : e.type, intensity: cls ? p?.intensity || 3 : 3, minutes: e.minutes || (e.end ? mins(e.end) - mins(e.start) : 45), cls }),
     effort: effortOf({ kind: e.kind, intensity: cls ? p?.intensity || 3 : null, load, exercises: !!e.items?.length }),
     strength: e.kind === 'strength' || (cls && STRENGTH_TYPES.includes(p?.type)) };
 }
@@ -693,6 +707,86 @@ const sessionsBetween = (from, to) => [
   ...[...S.agenda, ...S.activities].filter(e => e.status === 'planned' && e.date >= from && e.date <= to).map(planSession),
 ];
 const weekIssues = days => assess(sessionsBetween(days[0], days[6]), { from: days[0], to: days[6], readiness: S.readiness });
+
+// ---------- "Suggest plan" (js/suggest.js): previewed until Save, never stored before ----------
+let suggestion = null; // { from, items, notes, state, checks }
+const OWN = { full: 'Full body', upper: 'Upper body', lower: 'Lower body' };
+// A saved template whose exercises are mostly this kind (upper / lower / full), so the Tracker opens ready.
+const templateFor = type => S.templates.find(t => t.exercises?.length && dominantType(workoutLoad(t.exercises)) === type);
+function ownPlan(kind, type, date) {
+  if (kind === 'strength') {
+    const t = templateFor(type);
+    return { kind, type, name: t ? t.name : OWN[type], date, minutes: 60, ...(t ? { items: JSON.parse(JSON.stringify(t.exercises)) } : {}) };
+  }
+  return kind === 'cardio' ? { kind, name: 'Cardio', date, minutes: 45 } : { kind: 'mobility', name: 'Mobility', date, minutes: 30 };
+}
+function suggestCandidates(days) {
+  const tr = S.prefs.train, allowed = new Set(tr.suggest.classes.map(n => n.toUpperCase())), studios = shownStudios(), now = nowHm(), today = todayYmd();
+  const out = [];
+  for (const date of days) {
+    const day = isoDay(parseYmd(date)), av = availability(day, tr);
+    if (av.off) continue; // unavailable: becomes a rest day
+    const occ = schedule.classes.filter(c => c.day === day && allowed.has(c.name.toUpperCase()) && (!studios.length || studios.includes(c.studio)) && (date > today || c.start > now)).map(c => ({ c, date }));
+    for (const r of rankClasses(occ, tr).filter(r => r.fits)) {
+      const ci = classInfo(r.c) || {}, slot = ['full', 'upper', 'lower'].includes(ci.type) && ci.intensity >= 3 ? ci.type : ci.type === 'cardio' ? 'cardio' : 'light';
+      const e = { id: `sg-${r.c.id}-${date}`, classId: r.c.id, name: fullName(r.c), date, start: r.c.start, end: r.c.end };
+      out.push({ date, slot, label: `${fullName(r.c)} ${r.c.start}`, pref: 1 + (r.reasons.some(x => x.startsWith('preferred')) ? 2 : 0), session: planSession(e), option: { c: r.c } });
+    }
+    const own = (slot, kind, type, pref) => { const a = { id: `sg-${slot}-${date}`, ...ownPlan(kind, type, date) }; out.push({ date, slot, label: a.name, pref, session: planSession(a), option: { act: a } }); };
+    if (date === today && now >= (av.to || '20:00')) continue; // too late today for your own workout
+    for (const t of ['full', 'upper', 'lower']) own(t, 'strength', t, 2);
+    own('cardio', 'cardio', null, 0);
+    own('light', 'mobility', null, 0);
+  }
+  return out;
+}
+function runSuggest() {
+  const today = todayYmd(), week = weekDays(plannerWeek || today), days = week.filter(d => d >= today), mon = week[0];
+  const past = sessionsBetween(shiftYmd(mon, -14), shiftYmd(mon, -1));
+  const r = suggestWeek({ week, days, context: sessionsBetween(shiftYmd(mon, -7), week[6]), candidates: suggestCandidates(days),
+    intense: S.prefs.train.suggest.intense, readiness: S.readiness, today, restedWeeks: wellRested(past, shiftYmd(mon, -14)) && wellRested(past, shiftYmd(mon, -7)) });
+  if (!r.items.length) return toast('Nothing to suggest: every day left this week already has a plan.');
+  suggestion = { from: mon, ...r };
+  renderAgenda();
+  document.querySelector('.sugbar')?.scrollIntoView({ block: 'nearest' });
+}
+// Planner entries for the suggestions; `preview` marks them for display only.
+function suggestionEntries(preview = true) {
+  const agenda = [], activities = [], mark = it => (preview ? { _sugg: it.why } : {});
+  for (const it of suggestion?.items || []) {
+    if (it.option?.c) agenda.push({ ...classEntry(it.option.c, it.date), ...mark(it) });
+    else if (it.slot === 'rest') activities.push({ id: uid(), kind: 'rest', name: 'Rest day', date: it.date, status: 'planned', friends: [], ...mark(it) });
+    else { const { id, ...a } = it.option.act; activities.push({ id: uid(), ...JSON.parse(JSON.stringify(a)), status: 'planned', friends: [], ...mark(it) }); }
+  }
+  return { agenda, activities };
+}
+function saveSuggestion() {
+  const { agenda, activities } = suggestionEntries(false), n = agenda.length + activities.length;
+  S.agenda.push(...agenda); S.activities.push(...activities); save();
+  suggestion = null; render(); toast(`Saved ${n} suggestion${n > 1 ? 's' : ''} to your planner`);
+}
+function suggestBarHtml() {
+  const { after, minRest } = suggestion.checks, g = after.hits, groups = Object.keys(g).filter(k => g[k] >= 2).length;
+  return `<div class="sugbar card">
+    <div class="sug-checks small"><span>${groups === 3 ? '✅' : '◻️'} Muscles 2×: ${groups}/3</span><span>${after.aero >= CARDIO_TARGET ? '✅' : '◻️'} Cardio ${Math.round(after.aero)}/${CARDIO_TARGET} min</span><span>${after.rest >= minRest ? '✅' : '◻️'} Rest days ${after.rest}</span></div>
+    <div class="row"><button class="btn grow" data-act="sugg-save">Save all</button><button class="btn plain grow" data-act="sugg-clear">Clear all</button>
+      <button class="btn plain sug-info" data-act="sugg-info" aria-label="Notes and how suggestions work">ⓘ${suggestion.notes.length ? ` ${suggestion.notes.length}` : ''}</button></div></div>`;
+}
+function suggestInfoSheet() {
+  const tr = S.prefs.train.suggest;
+  const notes = suggestion?.notes || [];
+  modal(`${notes.length ? `<h3>This week</h3><ul class="bal-list small">${notes.map(n => `<li>${h(n)}</li>`).join('')}</ul>` : ''}
+    <h3>How suggestions work</h3>
+    <p class="small">The week is filled from simple rules based on published guidelines, looking at this week and the one before:</p>
+    <ul class="bal-list small">
+      <li><b>Strength ${tr.intense}× a week</b>, split so ${Object.values(GROUP_LABEL).join(', ')} each get at least 2 sessions (ACSM 2026, WHO 2020, Schoenfeld 2016). BODYPUMP is used for full-body sessions when it fits your times.</li>
+      <li><b>48 h</b> before the same muscles work hard again (24 h after a moderate session). Last week's final days count.</li>
+      <li><b>About ${CARDIO_TARGET} cardio minutes</b> a week, at most 2 suggested sessions; vigorous classes count double, BODYPUMP half (WHO 2020; Willis 2012: cardio for body fat, strength for muscle).</li>
+      <li><b>Cardio on non-strength days</b>, never a second session on a strength day (concurrent-training meta-analysis 2021).</li>
+      <li><b>Rest:</b> at least 1 full rest day (2 with 4+ strength sessions or when your check-ins show low energy or very sore muscles). Free days stay rest days; one light extra only when your check-ins look good or your last two weeks were well rested.</li>
+    </ul>
+    <p class="tiny muted">General rules for healthy adults; the app doesn't know your age or health. Not medical advice. Sources: acsm.org resistance-training guidelines update (2026); WHO guidelines on physical activity (2020); Schoenfeld et al., Sports Med 2016; Willis et al., J Appl Physiol 2012; Schumann et al., Sports Med 2021.</p>`);
+}
 
 // Ranking hook (plan.js rankClasses): recent work on the same muscles lowers a class; untrained muscles this week raise it.
 // Small weights on purpose: your times and priority class come first.
@@ -1244,8 +1338,16 @@ function showCelebration() {
 
 // Celebrates badges earned since last time. The first run after an upgrade only records what was
 // already earned, so existing users don't get a flood of pop-ups.
+// Rewards every 5 badges, three at a time (js/progress.js); adds the current tiers, never removes any.
+function syncRewards(earned) {
+  const r = addRewardTiers(S.rewards, earned);
+  if (r.added) S.rewards = r.rewards;
+  return r.added > 0;
+}
+
 function checkNewBadges() {
   const s = stats();
+  if (syncRewards(s.earnedIds.length)) save();
   if (!Array.isArray(S.badgesSeen)) { S.badgesSeen = s.earnedIds; save(); return; }
   const fresh = s.earnedIds.filter(id => !S.badgesSeen.includes(id));
   if (!fresh.length) return;
@@ -1344,6 +1446,8 @@ function exerciseSheet(key) {
 
 function renderProgress() {
   const s = stats(), earned = s.earnedIds.length;
+  if (syncRewards(earned)) save();
+  const tiers = rewardWindow(earned), past = S.rewards.filter(r => r.at < tiers[0] && (r.text || r.receivedAt));
   const recent = [...S.log].sort((a, b) => (b.date + (b.start || '')).localeCompare(a.date + (a.start || ''))).slice(0, 15);
   const tile = b => {
     const sub = b.level !== undefined ? `<span class="prog">${b.level ? `Level ${b.level} · ` : ''}${b.max ? 'top level' : frac(b.prog[0], b.prog[1], b.unit)}</span>`
@@ -1378,12 +1482,15 @@ function renderProgress() {
     ${muscleTimeHtml()}
     ${strengthHtml()}
     <h2>Rewards</h2>
-    <div class="card rewards"><p class="small muted">Set yourself a reward for each milestone. You can mark it received once you have that many badges.</p>
-      ${S.rewards.map(reward).join('')}</div>
+    <div class="card rewards"><p class="small muted">A reward every 5 badges. Mark it received once you have that many; after the third, the next three appear with the same rewards (edit them any time).</p>
+      ${tiers.map(at => reward(S.rewards.find(r => r.at === at) || { at, text: '', receivedAt: null })).join('')}</div>
     <h2>Workout types</h2>
     <div class="badges">${s.badges.filter(isTypeBadge).map(tile).join('')}</div>
     <h2>Badges</h2>
     <div class="badges">${s.badges.filter(b => !isTypeBadge(b)).map(tile).join('')}</div>
+    ${past.length ? `<h2>Reward history</h2><div class="card rewards">${past.map(r => `<div class="rw-hist"><span>🎁 <b>${r.at}</b> badges</span>
+      <span class="grow">${h(r.text || 'No reward set')}</span>${r.receivedAt ? `<span class="small">✓ ${fmtDate(r.receivedAt.slice(0, 10))}</span>`
+        : `<button class="btn sm" data-act="reward-claim" data-id="${r.at}">Mark received</button>`}</div>`).join('')}</div>` : ''}
     <h2>Recent workouts</h2>
     ${recent.length ? recent.map(l => `<div class="card row"><div class="grow"><div class="name">${workoutIcon(l)} ${h(l.name)}</div>
       <div class="muted small">${workoutLine(l)}</div></div>
@@ -1540,7 +1647,18 @@ function trainingCardHtml() {
     <label>Priority class and its best start times</label>
     <div class="lf-row"><input id="tr-pname" value="${h(tr.priority.name)}" placeholder="BODYPUMP" aria-label="Priority class">
       <input id="tr-ptimes" value="${h(tr.priority.times.join(', '))}" placeholder="10:00, 11:00" aria-label="Best start times, best first"></div>
+    <label>Plan suggestions: strength workouts per week</label>
+    <select id="tr-intense">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${n === tr.suggest.intense ? 'selected' : ''}>${n}${n === 3 ? ' (default)' : ''}</option>`).join('')}</select>
+    <details><summary class="small">Classes it may suggest: ${h(tr.suggest.classes.join(', ') || 'none')}</summary>
+      <div class="chips">${suggestableClasses().map(n => `<button class="chip ${tr.suggest.classes.includes(n) ? 'on' : ''}" aria-pressed="${tr.suggest.classes.includes(n)}" data-act="sg-class" data-id="${h(n)}">${h(n)}</button>`).join('')}</div></details>
+    <p class="tiny muted">“Suggest plan” in the Planner fills a week from your times, these settings and guideline-based rules (tap “How suggestions work” there).</p>
   </div>`;
+}
+// Class names at your studios, most frequent first, plus any chosen ones not on the timetable now.
+function suggestableClasses() {
+  const studios = shownStudios(), n = {};
+  for (const c of schedule.classes) if (!studios.length || studios.includes(c.studio)) n[c.name.toUpperCase()] = (n[c.name.toUpperCase()] || 0) + 1;
+  return [...new Set([...S.prefs.train.suggest.classes, ...Object.keys(n).sort((a, b) => n[b] - n[a])])];
 }
 const parseTimes = v => v.split(/[,\s]+/).map(t => (/^\d{1,2}$/.test(t) ? `${t.padStart(2, '0')}:00` : /^\d{1,2}:\d{2}$/.test(t) ? t.padStart(5, '0') : null)).filter(Boolean);
 
@@ -1668,6 +1786,7 @@ document.addEventListener('change', e => {
     save(); renderSettings(); document.querySelector('#training details').open = true;
   }
   else if ((t.dataset.trfrom || t.dataset.trto) && t.value) { const d = t.dataset.trfrom || t.dataset.trto; tr.days[d][t.dataset.trfrom ? 'from' : 'to'] = t.value; save(); toast('Saved'); }
+  else if (t.id === 'tr-intense') { tr.suggest.intense = +t.value; save(); toast('Saved'); }
   else if (t.id === 'tr-pname') { tr.priority.name = t.value.trim().toUpperCase(); save(); toast('Saved'); }
   else if (t.id === 'tr-ptimes') { tr.priority.times = parseTimes(t.value); t.value = tr.priority.times.join(', '); save(); toast('Saved'); }
   else if (t.id === 'past-date') {
@@ -1835,7 +1954,16 @@ document.addEventListener('click', async e => {
     }
     case 'tr-save': saveWorkout(trAct()); break;
     case 'tr-discard': { const a = trAct(); if (confirm('Discard the sets logged in this workout? The planned workout stays.')) { delete a.session; save(); renderTracker(); } break; }
-    case 'week': { const d = parseYmd(weekDays(plannerWeek || todayYmd())[0]); d.setDate(d.getDate() + +id); plannerWeek = id === '0' ? null : ymd(d); renderAgenda(); break; }
+    case 'sg-class': {
+      const sg = S.prefs.train.suggest;
+      sg.classes = sg.classes.includes(id) ? sg.classes.filter(x => x !== id) : [...sg.classes, id];
+      save(); renderSettings(); document.querySelector('#training details:last-of-type').open = true; break;
+    }
+    case 'suggest': runSuggest(); break;
+    case 'sugg-save': saveSuggestion(); break;
+    case 'sugg-clear': suggestion = null; renderAgenda(); toast('Suggestions cleared'); break;
+    case 'sugg-info': suggestInfoSheet(); break;
+    case 'week': { const d = parseYmd(weekDays(plannerWeek || todayYmd())[0]); d.setDate(d.getDate() + +id); plannerWeek = id === '0' ? null : ymd(d); suggestion = null; renderAgenda(); break; }
     case 'plan-open': planSheet(planEntry(id)); break;
     case 'plan-add': showAllClasses = false; addSheet(el.dataset.date); break;
     case 'add-kind': showAllClasses = false; addSheet(addFor.date, id); break;
