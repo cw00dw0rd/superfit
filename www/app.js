@@ -115,6 +115,8 @@ function readJoin(text) {
 // iPhone Home Screen apps keep their own storage, apart from Safari where shared links open.
 const isIos = /iP(hone|ad|od)/.test(navigator.userAgent);
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+// The app's own address, without any #join= or other hash.
+const appUrl = () => location.origin + location.pathname;
 let pendingJoin = null;
 function joinSheet(j) {
   pendingJoin = j;
@@ -857,6 +859,12 @@ function renderSettings() {
         <button class="btn plain" data-act="export">Export backup</button>
         <label class="btn plain" style="margin:0;color:var(--text)">Import backup<input id="backup-input" type="file" accept="application/json" hidden></label>
       </div>
+    </div>
+    <div class="card">
+      <b>Share SF Planner</b>
+      <p class="small muted">Send the app link to friends. Their agenda and log stay on their own phone.</p>
+      <div class="actions"><button class="btn plain" data-act="share-app">📤 Share app link</button></div>
+      <p class="small muted" style="user-select:all;margin-top:8px">${h(appUrl().replace(/^https?:\/\/|\/$/g, ''))}</p>
     </div>`;
 }
 
@@ -1047,7 +1055,13 @@ document.addEventListener('click', async e => {
       else { await navigator.clipboard?.writeText(text); toast('Invite copied to clipboard'); }
       break;
     }
-    case 'remove': S.agenda = S.agenda.filter(a => a.id !== id); save(); render(); break;
+    case 'share-app': {
+      const url = appUrl();
+      if (navigator.share) { try { await navigator.share({ title: 'SF Planner', text: 'Plan Superfit classes with me:', url }); } catch { /* cancelled */ } }
+      else { try { await navigator.clipboard.writeText(url); toast('App link copied'); } catch { toast(url); } }
+      break;
+    }
+    case 'remove': S.agenda =S.agenda.filter(a => a.id !== id); save(); render(); break;
     case 'done': checkIn(agendaEntry(id)); break;
     case 'missed': agendaEntry(id).status = 'missed'; save(); render(); break;
     case 'log-manual': openLogForm(); break;
