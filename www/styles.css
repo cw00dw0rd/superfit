@@ -342,7 +342,7 @@ details summary { cursor: pointer; color: var(--accent); margin: 10px 0 4px; }
 .card.ex { padding: 10px 12px; }
 .card.ex .row .btn { padding: 4px 8px; }
 .card.ex .btn[disabled] { opacity: .3; }
-.exrow { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.card.exrow { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--muted); }
 .exrow b { color: var(--text); min-width: 14px; text-align: center; }
 .exrow .btn { padding: 2px 9px; }
 .exrow input { width: 4.6em; padding: 5px 6px; }
@@ -384,3 +384,39 @@ textarea { resize: vertical; }
 .rp.new { background: color-mix(in srgb, var(--load1) 25%, transparent); font-weight: 600; }
 .rp.new::before { content: '＋ '; }
 ul.small { padding-left: 18px; margin: 4px 0; }
+
+/* ---------- progress: balance, trends, muscles over time, strength ---------- */
+button.card { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.balance .bal-total { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 6px; }
+.balance .bal-total b { font-size: 34px; line-height: 1; }
+.bal-part { display: grid; grid-template-columns: 110px 1fr 24px; align-items: center; gap: 8px; font-size: 13px; margin: 4px 0; }
+.bal-part .bar { margin: 0; height: 8px; }
+.bal-part b { text-align: right; }
+.bal-list { padding-left: 18px; margin: 6px 0 12px; }
+.bal-list li { margin: 6px 0; }
+.legend i.lg-done { background: var(--accent); border-radius: 2px; }
+.legend i.lg-plan { background: transparent; border: 1.5px solid var(--muted); border-radius: 2px; box-sizing: border-box; }
+.legend i.lg-goal { width: 12px; height: 0; border-radius: 0; border-top: 2px dashed var(--muted); vertical-align: 3px; }
+.trend { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; height: 120px; margin-top: 10px; padding-bottom: 18px; }
+.trend::after { content: ''; position: absolute; left: 0; right: 0; bottom: calc(18px + var(--goal) * 0.85); border-top: 2px dashed var(--muted); opacity: .6; pointer-events: none; }
+.tcol { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; height: 100%; }
+.tbars { position: relative; width: 60%; max-width: 22px; height: 100%; }
+.tbars i { position: absolute; bottom: 0; left: 0; right: 0; border-radius: 4px 4px 0 0; }
+.tbars .tplan { border: 1.5px solid var(--muted); border-bottom: 0; box-sizing: border-box; }
+.tbars .tdone { background: var(--accent); left: 3px; right: 3px; }
+.tlab { position: absolute; bottom: -18px; font-size: 10px; color: var(--muted); white-space: nowrap; }
+.mgrid { width: 100%; border-collapse: collapse; margin: 8px 0 4px; font-size: 12px; }
+.mgrid th { font-weight: 400; color: var(--muted); text-align: left; white-space: nowrap; padding-right: 6px; }
+.mgrid thead th { font-size: 10px; }
+.mgrid td { padding: 1px; text-align: center; }
+.mgrid td i { display: block; height: 14px; border-radius: 3px; background: var(--line); }
+.mgrid td i.l1 { background: var(--load1); }
+.mgrid td i.l2 { background: var(--load2); }
+.mgrid td i.l3 { background: var(--load3); }
+.card.exrow { display: flex; align-items: center; gap: 10px; }
+.exrow .grow { display: flex; flex-direction: column; }
+.spark { width: 60px; height: 20px; flex: none; }
+.spark polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ex-hist { list-style: none; padding: 0; margin: 8px 0; }
+.ex-hist li { display: grid; grid-template-columns: 1fr auto 60px; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ex-hist li span:last-child { text-align: right; }

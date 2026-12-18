@@ -2,6 +2,7 @@ import { syncSchedule, toClasses, diffSchedules } from './js/sync.js';
 import * as store from './js/store.js';
 import { MUSCLES, muscleLabel, workoutLoad, levels as muscleLevels, dominantType, weekLoad, sumLoads } from './js/muscles.js';
 import { effortOf, overlap, assess, recoveryStatus, replan } from './js/training.js';
+import { balance, followThrough, weeks as weekStats, muscleWeeks, strength as strengthHistory } from './js/progress.js';
 import { weekDays, availability, rankClasses, fmtWindow, addMinutes, TOD_WINDOWS, isoDay, ymd, parseYmd, mins } from './js/plan.js';
 
 // ---------- helpers ----------
@@ -677,12 +678,12 @@ const itemPlanLoad = e => weekLoad({ days: [e.date], profileOf, ...(e.kind ? { a
 const STRENGTH_TYPES = ['upper', 'lower', 'full'];
 function logSession(l) {
   const load = weekLoad({ log: [l], days: [l.date], profileOf }).done, p = profileOf(l), ex = !!l.exercises?.length;
-  return { id: l.id, name: l.name, date: l.date, start: l.start, load, done: true,
+  return { id: l.id, name: l.name, date: l.date, start: l.start, load, done: true, cls: !!l.classId,
     effort: effortOf({ type: l.type, intensity: ex ? null : p?.intensity, load, exercises: ex }), strength: ex || STRENGTH_TYPES.includes(l.type) };
 }
 function planSession(e) {
   const load = itemPlanLoad(e), cls = isClass(e), p = cls ? profileOf(e) : null;
-  return { id: e.id, name: e.name, date: e.date, start: e.start, load, done: false, kind: e.kind,
+  return { id: e.id, name: e.name, date: e.date, start: e.start, load, done: false, kind: e.kind, cls,
     effort: effortOf({ kind: e.kind, intensity: cls ? p?.intensity || 3 : null, load, exercises: !!e.items?.length }),
     strength: e.kind === 'strength' || (cls && STRENGTH_TYPES.includes(p?.type)) };
 }
@@ -1060,7 +1061,14 @@ const frac = (have, need, unit) => `${have}/${need}${unit ? ' ' + unit : ''}`;
 const isTypeBadge = b => b.id.startsWith('type-');
 const hmMinutes = (a, b) => { const m = s => +s.slice(0, 2) * 60 + +s.slice(3, 5); return a && b ? m(b) - m(a) : null; };
 
+// Cached until the log, plans, goal or day change: it scores every past week.
+let statsCache = { key: '', value: null };
 function stats() {
+  const key = JSON.stringify([S.log, S.agenda, S.activities, S.prefs.weeklyGoal, S.lastSync, todayYmd()]);
+  if (statsCache.key !== key) statsCache = { key, value: computeStats() };
+  return statsCache.value;
+}
+function computeStats() {
   const log = [...S.log].sort((a, b) => a.date.localeCompare(b.date));
   const goal = S.prefs.weeklyGoal;
   const perWeek = {};
@@ -1082,6 +1090,21 @@ function stats() {
     }
   }
   longestStreak = Math.max(longestStreak, streak);
+  // Consistency: the longest run of weeks with at least 2 logged workouts.
+  let steady = 0;
+  if (log.length) for (let w = weekDays(log[0].date)[0], run2 = 0; w <= todayYmd(); w = shiftYmd(w, 7)) {
+    run2 = (perWeek[weekKey(w)] || 0) >= 2 ? run2 + 1 : 0; steady = Math.max(steady, run2);
+  }
+  // Finished weeks (before this one) with workouts, scored on what was actually done.
+  const sess = log.map(logSession), plans = [...S.agenda, ...S.activities], weekly = [];
+  if (log.length) for (let from = weekDays(log[0].date)[0]; from < weekDays(todayYmd())[0]; from = shiftYmd(from, 7)) {
+    const to = shiftYmd(from, 6), ss = sess.filter(x => x.date >= shiftYmd(from, -3) && x.date <= to), n = ss.filter(x => x.date >= from).length;
+    if (n) weekly.push({ n, b: balance({ sessions: ss, from, to, plan: followThrough(plans, from, to), goal }) });
+  }
+  const balancedWeeks = weekly.filter(w => w.b.total >= 80).length;
+  const restfulWeeks = weekly.filter(w => w.n >= goal && w.b.parts.find(p => p.id === 'recovery').points === 20).length;
+  const strengthDone = sess.filter(x => x.strength).length, pumps = log.filter(l => /^BODYPUMP/i.test(l.name || '')).length;
+  const pbs = strengthHistory(log).filter(x => x.improved).length;
   const seen = new Set();
   let points = 0;
   for (const l of log) {
@@ -1123,6 +1146,11 @@ function stats() {
   const levels = (id, ico, name, how, have, step, unit) => { const lvl = Math.floor(have / step); return { id, ico, name, how, level: lvl, earned: lvl > 0, prog: [have, (lvl + 1) * step], family: id, unit }; };
   const timeHint = ' Add a duration with ⏱ when you log; classes you check in to count their length.';
   const flag = (id, ico, name, how, earned) => ({ id, ico, name, how, earned, prog: null, family: id });
+  // A tiered tile: level n when `have` reaches steps[n - 1].
+  const tiers = (id, ico, name, how, have, steps, unit) => {
+    const lvl = steps.filter(x => have >= x).length;
+    return { id, ico, name, how: `${how} Levels at ${steps.slice(0, -1).join(', ')} and ${steps.at(-1)}.`, level: lvl, earned: lvl > 0, prog: [have, steps[lvl] ?? steps.at(-1)], family: id, unit, max: lvl === steps.length };
+  };
   const workouts = n => `Log ${n} workout${n > 1 ? 's' : ''}: classes you check in to or workouts you log yourself.`;
   const badges = [
     count('hour-1', '🕐', 'First hour', `Do a workout of about an hour (${HOUR} minutes or more, so a standard Superfit class counts).` + timeHint, longest, HOUR, 'hour-1', 'min'),
@@ -1148,6 +1176,12 @@ function stats() {
     flag('early', '🌅', 'Early bird', 'Log a workout that starts before 09:00.', log.some(l => l.start && l.start < '09:00')),
     flag('night', '🦉', 'Night owl', 'Log a workout that starts at 20:00 or later.', log.some(l => l.start && l.start >= '20:00')),
     flag('weekend', '🎯', 'Weekend warrior', 'Work out on both Saturday and Sunday of the same weekend.', weekends.size > 0),
+    tiers('consistency', '🗓️', 'Consistency', 'Log at least 2 workouts a week, several weeks in a row (Mon–Sun).', steady, [4, 8, 16, 26, 52], 'wk'),
+    tiers('strength-builder', '🏗️', 'Strength builder', 'Log strength workouts: Tracker workouts, upper/lower/full body workouts or strength classes.', strengthDone, [10, 25, 50, 100, 200]),
+    tiers('personal-best', '📈', 'Personal best', 'Beat your first logged session of an exercise in the Tracker (more kg, or more reps at the same kg). One per exercise.', pbs, [1, 3, 5, 10]),
+    tiers('balanced-week', '⚖️', 'Balanced week', 'Finish a week with a balance score of 80 or more, counting what you logged.', balancedWeeks, [1, 4, 12, 26, 52]),
+    tiers('recovery-champ', '🛌', 'Recovery champion', 'Finish a week that met your weekly goal, with at least one rest or easy day and no recovery cautions.', restfulWeeks, [1, 4, 12, 26, 52]),
+    tiers('bodypump', '🏋️', 'BODYPUMP regular', 'Log BODYPUMP or BODYPUMP HEAVY classes.', pumps, [10, 25, 50, 100, 200]),
     // One tile per workout type; every TYPE_STEP workouts of that type is the next level (each level is a badge).
     ...WORKOUT_TYPES.map(t => {
       const n = perType[t.id], lvl = Math.floor(n / TYPE_STEP), next = (lvl + 1) * TYPE_STEP;
@@ -1162,7 +1196,7 @@ function stats() {
   // Only kinds with some progress are shown; with none at all, the single nearest badge is.
   const nearest = {};
   for (const b of badges) {
-    if (!b.prog || (b.earned && b.level === undefined)) continue;
+    if (!b.prog || (b.earned && b.level === undefined) || b.max) continue;
     const [have, need] = b.prog;
     const name = b.level !== undefined ? `${b.name} level ${b.level + 1}` : b.name;
     if (!nearest[b.family] || need < nearest[b.family].need) nearest[b.family] = { id: b.id, ico: b.ico, name, have, need, unit: b.unit };
@@ -1226,7 +1260,7 @@ function badgeSheet(id) {
   const isLevel = b.level !== undefined;
   const [have, need] = b.prog || [];
   const status = isLevel
-    ? (b.level ? `Level ${b.level} reached · ${frac(have, need, b.unit)} to level ${b.level + 1}` : `${frac(have, need, b.unit)} to level 1`)
+    ? (b.max ? `Top level ${b.level} reached ✓` : b.level ? `Level ${b.level} reached · ${frac(have, need, b.unit)} to level ${b.level + 1}` : `${frac(have, need, b.unit)} to level 1`)
     : b.earned ? 'Earned ✓' : b.prog ? frac(have, need, b.unit) : 'Locked';
   modal(`<div class="badge-detail ${b.earned ? '' : 'locked'}">
       <div class="bd-ico">${b.ico}</div><h3>${h(isTypeBadge(b) ? `${b.name} workouts` : b.name)}</h3>
@@ -1239,11 +1273,80 @@ function badgeSheet(id) {
 const workoutLine = l => `${fmtDate(l.date)}${l.start ? ' ' + l.start : ''}${l.minutes ? ` · ${l.minutes} min` : ''}${l.studioName ? ' · ' + h(l.studioName) : ''}${(l.friends || []).length ? ' · 👥 ' + l.friends.length : ''}`;
 const workoutIcon = l => typeById(l.type)?.ico || '✓';
 
+// ---------- progress: balance, trends, muscles over time, strength (js/progress.js) ----------
+// This week counts what's done plus what's still planned; other weeks only what was logged.
+function weekScore(from, projected) {
+  const to = shiftYmd(from, 6);
+  const sessions = projected ? sessionsBetween(from, to) : S.log.filter(l => l.date >= shiftYmd(from, -3) && l.date <= to).map(logSession);
+  return balance({ sessions, from, to, plan: followThrough([...S.agenda, ...S.activities], from, to), goal: S.prefs.weeklyGoal, projected, readiness: S.readiness });
+}
+const partBars = b => b.parts.map(p => `<div class="bal-part"><span>${p.label}</span><div class="bar"><div style="width:${(p.points / p.max) * 100}%"></div></div><b>${p.points}</b></div>`).join('');
+function balanceHtml() {
+  const mon = weekDays(todayYmd())[0], cur = weekScore(mon, true), last = weekScore(shiftYmd(mon, -7), false);
+  return `<button class="card balance" data-act="balance">
+    <div class="row between"><b>Weekly balance</b><span class="small muted">Last week ${last.total}</span></div>
+    <div class="bal-total"><b>${cur.total}</b><span class="muted">/ 100 with your plan</span></div>
+    ${partBars(cur)}
+    <span class="tiny muted">Tap to see how it’s worked out.</span></button>`;
+}
+function balanceSheet() {
+  const mon = weekDays(todayYmd())[0], cur = weekScore(mon, true), last = weekScore(shiftYmd(mon, -7), false);
+  const rows = b => b.parts.map(p => `<li><b>${p.label} ${p.points}/${p.max}</b><br><span class="small muted">${h(p.text)}</span></li>`).join('');
+  modal(`<h3>Weekly balance: ${cur.total}/100</h3>
+    <p class="small muted">This week, counting what you’ve done and what’s still planned. Five parts, each with a cap, so more training doesn’t always score more and rest never costs points.</p>
+    <ul class="bal-list">${rows(cur)}</ul>
+    <h4>Last week: ${last.total}/100</h4><ul class="bal-list">${rows(last)}</ul>
+    <p class="tiny muted">Strength: 2–4 sessions score full, 5 or more a bit less. Classes: 2 score full. Muscle spread: chest, back, shoulders, arms, core, glutes & hips and legs, each worked at least lightly. Recovery: a rest or easy day, and no recovery cautions. Follow-through: planned items done (alternatives count once); with nothing planned, workouts against your weekly goal. A rule-of-thumb summary, not a fitness or health score.</p>`);
+}
+const wkLabel = from => `${+from.slice(8)}.${+from.slice(5, 7)}.`;
+function trendHtml() {
+  const ws = weekStats(8, { log: S.log, agenda: S.agenda, activities: S.activities, today: todayYmd() }), goal = S.prefs.weeklyGoal;
+  const top = Math.max(goal, ...ws.map(w => Math.max(w.done, w.planned)), 1), pct = n => (n / top) * 100;
+  return `<div class="card"><div class="row between"><b>Last 8 weeks</b>
+      <span class="legend small muted"><i class="lg-done"></i>done <i class="lg-plan"></i>planned <i class="lg-goal"></i>goal</span></div>
+    <div class="trend" style="--goal:${pct(goal)}%">${ws.map((w, i) => `<button class="tcol" data-act="trend-week" data-id="${i}" aria-label="Week of ${wkLabel(w.from)}: ${w.done} done, ${w.planned} planned">
+      <span class="tbars">${w.planned ? `<i class="tplan" style="height:${pct(w.planned)}%"></i>` : ''}<i class="tdone" style="height:${pct(w.done)}%"></i></span>
+      <span class="tlab">${wkLabel(w.from)}</span></button>`).join('')}</div></div>`;
+}
+function trendWeek(i) {
+  const w = weekStats(8, { log: S.log, agenda: S.agenda, activities: S.activities, today: todayYmd() })[+i];
+  toast(`Week of ${wkLabel(w.from)}: ${w.done} done${w.planned ? ` · ${w.kept} of ${w.planned} planned` : ''}${w.minutes ? ` · ${w.minutes} min` : ''}`);
+}
+function muscleTimeHtml() {
+  const starts = weekStats(8, { today: todayYmd() }).map(w => w.from);
+  const rows = muscleWeeks(starts, days => weekLoad({ log: S.log, days, profileOf }).done);
+  return `<div class="card"><b>Muscles over time</b>
+    <table class="mgrid"><thead><tr><th></th>${starts.map((f, i) => `<th>${i % 2 ? '' : wkLabel(f)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr><th>${r.label}</th>${r.cells.map((c, i) => `<td><i class="mz l${c}" title="${r.label}, week of ${wkLabel(starts[i])}: ${LEVEL_NAME[c]}"></i></td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div class="legend small muted"><i class="mz l1"></i>light <i class="mz l2"></i>moderate <i class="mz l3"></i>high</div>
+    <p class="tiny muted">Logged workouts only; planned muscles are in the Planner’s week map. Indicative only.</p></div>`;
+}
+const topSet = x => (x.kg ? `${x.kg} kg × ${x.reps}` : `${x.reps} reps`);
+const gain = x => { const d = x.last.kg - x.first.kg, r = x.last.reps - x.first.reps; return x.sessions.length < 2 ? 'first session' : d ? `${d > 0 ? '+' : ''}${+d.toFixed(1)} kg` : r ? `${r > 0 ? '+' : ''}${r} reps` : 'same as first'; };
+function spark(x) {
+  const v = x.sessions.map(s => s.kg || s.reps);
+  if (v.length < 2) return '';
+  const lo = Math.min(...v), hi = Math.max(...v), y = n => (hi === lo ? 10 : 18 - ((n - lo) / (hi - lo)) * 16);
+  return `<svg class="spark" viewBox="0 0 60 20" aria-hidden="true"><polyline points="${v.map((n, i) => `${((i / (v.length - 1)) * 56 + 2).toFixed(1)},${y(n).toFixed(1)}`).join(' ')}"/></svg>`;
+}
+function strengthHtml() {
+  const list = strengthHistory(S.log);
+  return `<h2>Strength</h2>${list.length ? list.map(x => `<button class="card row exrow" data-act="ex-hist" data-id="${h(x.key)}">
+      <span class="grow"><span class="name">${h(x.name)}</span><span class="muted small">${topSet(x.last)} · ${gain(x)}</span></span>${spark(x)}</button>`).join('')
+    : `<div class="empty">Log a workout in the Tracker to see your progress per exercise.</div>`}`;
+}
+function exerciseSheet(key) {
+  const x = strengthHistory(S.log).find(e => e.key === key);
+  if (!x) return;
+  modal(`<h3>${h(x.name)}</h3><p class="small muted">Top set per workout (ticked sets only). Best: ${topSet(x.best)}.</p>
+    <ul class="ex-hist">${[...x.sessions].reverse().map(s => `<li><span>${fmtDate(s.date)}</span><b>${topSet(s)}${s === x.best ? ' ★' : ''}</b><span class="muted small">${s.sets} set${s.sets > 1 ? 's' : ''}</span></li>`).join('')}</ul>`);
+}
+
 function renderProgress() {
   const s = stats(), earned = s.earnedIds.length;
   const recent = [...S.log].sort((a, b) => (b.date + (b.start || '')).localeCompare(a.date + (a.start || ''))).slice(0, 15);
   const tile = b => {
-    const sub = b.level !== undefined ? `<span class="prog">${b.level ? `Level ${b.level} · ` : ''}${frac(b.prog[0], b.prog[1], b.unit)}</span>`
+    const sub = b.level !== undefined ? `<span class="prog">${b.level ? `Level ${b.level} · ` : ''}${b.max ? 'top level' : frac(b.prog[0], b.prog[1], b.unit)}</span>`
       : !b.earned && b.prog ? `<span class="prog">${frac(b.prog[0], b.prog[1], b.unit)}</span>` : '';
     return `<button class="badge-tile ${b.earned ? '' : 'locked'}" data-act="badge" data-id="${b.id}" aria-label="${h(b.name)}${b.earned ? ', earned' : ''}"><span class="ico">${b.ico}</span>${h(b.name)}${sub}</button>`;
   };
@@ -1270,6 +1373,10 @@ function renderProgress() {
     </div>
     <div class="card"><div class="row between"><b>Level: ${s.level}</b><span class="small muted">${s.points} points · ${s.hours} h trained</span></div>
       <div class="bar"><div style="width:${s.levelProgress * 100}%"></div></div></div>
+    ${balanceHtml()}
+    ${trendHtml()}
+    ${muscleTimeHtml()}
+    ${strengthHtml()}
     <h2>Rewards</h2>
     <div class="card rewards"><p class="small muted">Set yourself a reward for each milestone. You can mark it received once you have that many badges.</p>
       ${S.rewards.map(reward).join('')}</div>
@@ -1756,6 +1863,9 @@ document.addEventListener('click', async e => {
     case 'qf-add': quickAddFriend(); break;
     case 'lf-friend': logForm.friends = toggle(logForm.friends, id); syncLogForm(); break;
     case 'log-save': saveLogForm(); break;
+    case 'balance': balanceSheet(); break;
+    case 'trend-week': trendWeek(id); break;
+    case 'ex-hist': exerciseSheet(id); break;
     case 'badge': {
       const v = stats().badges.find(b => b.id === id);
       if (v?.earned) celebrate(v.ico, v.level ? `${v.name} · level ${v.level}` : v.name, 'Badge earned ✓', { onDone: () => badgeSheet(id) });
