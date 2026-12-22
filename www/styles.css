@@ -306,7 +306,7 @@ button.badge-tile:active { transform: scale(.96); }
 .prow .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prow .m { grid-column: 2 / -1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prow.pick .m { white-space: normal; }
-.typegrid.kinds { grid-template-columns: repeat(5, 1fr); }
+.typegrid.kinds { grid-template-columns: repeat(4, 1fr); }
 .typegrid.kinds .typebtn { font-size: 11px; padding: 8px 2px; }
 h4 { margin: 16px 0 2px; }
 .alt-row { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }

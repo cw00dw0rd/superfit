@@ -249,7 +249,12 @@ const planEntry = id => S.agenda.find(a => a.id === id) || S.activities.find(a =
 const endOf = e => e.end || (e.start && e.minutes ? addMinutes(e.start, e.minutes) : e.start || '');
 const byTime = (a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || ''));
 const hasEnded = e => e.date < todayYmd() || (e.date === todayYmd() && !!e.start && endOf(e) <= nowHm());
-const planIcon = e => (isClass(e) ? '🏋️' : KINDS[e.kind]?.ico || '✨');
+const planIcon = e => (isClass(e) ? '🏋️' : e.kind !== 'rest' && typeById(e.type)?.ico || KINDS[e.kind]?.ico || '✨');
+// The add sheet offers the log form's workout types; each is stored as a kind older versions know, plus `type`.
+const PICK_KIND = { upper: 'strength', lower: 'strength', full: 'strength', cardio: 'cardio', yoga: 'mobility', other: 'mobility' };
+const pickOf = e => (e.kind === 'rest' ? 'rest' : e.type || { strength: 'full', cardio: 'cardio', mobility: 'yoga' }[e.kind] || 'other');
+const isDefaultName = n => [...Object.keys(PICK_KIND), 'rest'].some(p => pickName(p) === n) || Object.values(KINDS).some(k => k.name === n);
+const pickName = p => (p === 'rest' ? 'Rest day' : p === 'other' ? 'Other workout' : typeById(p).label);
 // Planned items whose time has passed ("Did you go?"). Rest days aren't asked about.
 const pendingItems = () => [...S.agenda, ...S.activities.filter(a => a.kind !== 'rest')].filter(e => e.status === 'planned' && !e._sugg && hasEnded(e)).sort(byTime);
 const pendingHtml = e => `<div class="pending"><span class="grow">Did you go? <b>${h(e.name)}</b> · ${fmtDate(e.date)} ${e.start || ''}</span>
@@ -561,13 +566,14 @@ function planSheet(e) {
 
 // Adding to a day: a class from the real timetable (ranked by your training times), or another activity.
 let addFor = null; // { date, kind, editId }
-function addSheet(date, kind = 'class', editId = null) {
-  addFor = { date, kind, editId };
+// `kind` here is the picked type: 'class', a WORKOUT_TYPES id or 'rest'. `name` carries a typed name across type switches.
+function addSheet(date, kind = 'class', editId = null, name = null, picked = false) {
+  addFor = { date, kind, editId, picked };
   const ed = editId && planEntry(editId);
-  const kinds = [['class', '🏋️', 'Class'], ...Object.entries(KINDS).map(([k, v]) => [k, v.ico, v.label])];
+  const kinds = [...(ed ? [] : [['class', '🏋️', 'Class']]), ...WORKOUT_TYPES.map(t => [t.id, t.ico, t.short]), ['rest', KINDS.rest.ico, KINDS.rest.label]];
   modal(`<h3>${ed ? `Edit ${h(ed.name)}` : `Add to ${fmtDate(date)}`}</h3>
-    ${ed ? '' : `<div class="typegrid kinds">${kinds.map(([k, ico, label]) => `<button class="typebtn ${k === kind ? 'on' : ''}" data-act="add-kind" data-id="${k}"><span>${ico}</span>${label}</button>`).join('')}</div>`}
-    ${kind === 'class' ? classPickerHtml(date) : activityFormHtml(kind, date, ed)}`);
+    <div class="typegrid kinds">${kinds.map(([k, ico, label]) => `<button class="typebtn ${k === kind ? 'on' : ''}" data-act="add-kind" data-id="${k}"><span>${ico}</span>${label}</button>`).join('')}</div>
+    ${kind === 'class' ? classPickerHtml(date) : activityFormHtml(kind, date, ed, name)}`);
 }
 
 let showAllClasses = false;
@@ -588,25 +594,27 @@ function classPickerHtml(date) {
       ${shown.length < ranked.length ? `<button class="more" data-act="all-classes">Show all ${ranked.length} classes that day</button>` : ''}`}`;
 }
 
-function activityFormHtml(kind, date, ed) {
-  const k = KINDS[kind];
-  return `<label>Name</label><input id="af-name" value="${h(ed?.name || k.name)}" maxlength="60">
+function activityFormHtml(kind, date, ed, name) {
+  return `<label>Name</label><input id="af-name" value="${h(name ?? ed?.name ?? pickName(kind))}" maxlength="60">
     <div class="lf-row"><input id="af-date" type="date" value="${ed?.date || date}" aria-label="Date">
       ${kind === 'rest' ? '' : `<input id="af-time" type="time" value="${ed?.start || ''}" aria-label="Start time (optional)">
       <select id="af-min" aria-label="Length"><option value="">Length</option>${[20, 30, 45, 60, 75, 90, 120].map(m => `<option value="${m}" ${m === ed?.minutes ? 'selected' : ''}>${m} min</option>`).join('')}</select>`}</div>
-    <div class="actions"><button class="btn block" data-act="act-save">${ed ? 'Save' : `Add ${k.label.toLowerCase()}`}</button></div>`;
+    <div class="actions"><button class="btn block" data-act="act-save">${ed ? 'Save' : kind === 'rest' ? 'Add rest day' : `Add ${typeById(kind).short.toLowerCase()} workout`}</button></div>`;
 }
 
 function saveActivity() {
-  const { kind, editId } = addFor, name = $('#af-name').value.trim() || KINDS[kind].name;
+  const { kind: pick, editId, picked } = addFor, name = $('#af-name').value.trim() || pickName(pick);
+  const kind = pick === 'rest' ? 'rest' : PICK_KIND[pick];
   const fields = { name, date: $('#af-date').value || addFor.date };
+  if (!editId || picked) Object.assign(fields, { kind }, pick === 'rest' ? {} : { type: pick });
   const start = $('#af-time')?.value, minutes = +($('#af-min')?.value || 0);
   if (editId) {
     const e = planEntry(editId);
     Object.assign(e, fields);
+    if (kind === 'rest' && picked) delete e.type;
     if (start) e.start = start; else delete e.start;
     if (minutes) e.minutes = minutes; else delete e.minutes;
-  } else S.activities.push({ id: uid(), kind, ...fields, ...(start ? { start } : {}), ...(minutes ? { minutes } : {}), status: 'planned', friends: [] });
+  } else S.activities.push({ id: uid(), ...fields, ...(start ? { start } : {}), ...(minutes ? { minutes } : {}), status: 'planned', friends: [] });
   save(); closeModal(); render(); toast(editId ? 'Saved' : `Added ${name} · ${fmtDate(fields.date)}`);
 }
 
@@ -622,7 +630,7 @@ function completeItem(e) {
   if (e.kind === 'strength') return modal(`<h3>${h(e.name)}</h3><p class="muted small">Which kind of workout was it?</p>
     <div class="typegrid">${['upper', 'lower', 'full'].map(t => `<button class="typebtn" data-act="act-done" data-id="${e.id}" data-type="${t}"><span>${typeById(t).ico}</span>${typeById(t).short}</button>`).join('')}</div>
     <div class="actions"><button class="btn plain block" data-act="tr-open" data-id="${e.id}">🏋️ Log sets in the tracker instead</button></div>`);
-  logActivity(e, KINDS[e.kind]?.type || 'other');
+  logActivity(e, typeById(e.type) ? e.type : KINDS[e.kind]?.type || 'other');
 }
 function logActivity(e, type) {
   e.status = 'done';
@@ -1972,9 +1980,14 @@ document.addEventListener('click', async e => {
     case 'week': { const d = parseYmd(weekDays(plannerWeek || todayYmd())[0]); d.setDate(d.getDate() + +id); plannerWeek = id === '0' ? null : ymd(d); suggestion = null; renderAgenda(); break; }
     case 'plan-open': planSheet(planEntry(id)); break;
     case 'plan-add': showAllClasses = false; addSheet(el.dataset.date); break;
-    case 'add-kind': showAllClasses = false; addSheet(addFor.date, id); break;
+    case 'add-kind': { // a typed name is kept; a default name follows the type
+      showAllClasses = false;
+      const typed = $('#af-name')?.value.trim(), own = typed && !isDefaultName(typed);
+      addSheet(addFor.date, id, addFor.editId, own ? typed : id === 'class' ? null : pickName(id), true);
+      break;
+    }
     case 'all-classes': showAllClasses = true; addSheet(addFor.date, 'class'); break;
-    case 'act-edit': { const a = planEntry(id); addSheet(a.date, a.kind, a.id); break; }
+    case 'act-edit': { const a = planEntry(id); addSheet(a.date, pickOf(a), a.id); break; }
     case 'act-save': saveActivity(); break;
     case 'alt-pick': { const a = agendaEntry(id); if (a) { pickAlt(a); closeModal(); render(); toast(`Chosen: ${fmtDate(a.date)} ${a.start}`); } break; }
     case 'alt-add': case 'plan-move': {

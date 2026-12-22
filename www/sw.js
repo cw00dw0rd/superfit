@@ -1,5 +1,5 @@
 // Offline support: app shell cache-first, schedule data network-first.
-const CACHE = 'sfp-v22';
+const CACHE = 'sfp-v23';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'js/sync.js', 'js/store.js', 'js/plan.js', 'js/muscles.js', 'js/training.js', 'js/progress.js', 'js/suggest.js', 'js/pdfparse.js', 'data/classinfo.json', 'data/exercises.json', 'data/glyphs.json', 'data/schedule.json', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
